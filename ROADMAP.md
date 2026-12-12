@@ -9,22 +9,20 @@ résultat correspondant a été vérifié.
 - [x] Définir les questions métier, la source OpenF1 et le périmètre 2026.
 - [x] Identifier les trois rôles et les limites méthodologiques dans le
   [cadrage](README.md).
-- [ ] Confirmer auprès de l'enseignant si Spark est obligatoire et vérifier
-  les éventuels critères de notation et livrables.
 - [ ] Vérifier la disponibilité et la qualité des données de plusieurs courses
   2026 pour tous les endpoints nécessaires, notamment la télémétrie ; documenter
-  les manques. Un premier [inventaire de six courses](docs/coverage.md) est
-  disponible.
+  les manques. L'[inventaire](docs/coverage.md) couvre 22 courses ; la
+  télémétrie brute a fait l'objet de contrôles minimaux, mais sa qualité détaillée
+  reste à étudier.
 - [x] Mettre en place et tester une première ingestion OpenF1 ciblée.
 - [x] Télécharger un échantillon limité de Suzuka 2026 et vérifier les réponses
   principales ; les volumes et limites sont précisés dans le [README](README.md).
 - [ ] Choisir et figer des courses entières d'entraînement, de validation et
   de test, dans l'ordre chronologique, après contrôle de disponibilité. Un
-  premier découpage est proposé dans l'inventaire.
+  découpage étendu à 22 courses est défini dans l'inventaire ; les endpoints
+  par tour sont récupérés et préparés, leur qualité détaillée reste à vérifier.
 - [ ] Télécharger et conserver séparément les données brutes nécessaires ;
   documenter provenance, date et paramètres d'extraction.
-- [ ] Vérifier les droits des supports de cours et conditions de réutilisation
-  des données avant toute publication.
 
 **Résultat attendu :** un jeu brut reproductible et des courses sélectionnées,
 sans utiliser les courses de test pour choisir le modèle.
@@ -53,7 +51,8 @@ analyse, avec contrôles vérifiés sur un échantillon de courses.
 - [x] Définir les tours ordinaires retenus et quantifier les exclusions.
 - [x] Établir une référence simple fondée sur le dernier temps au tour.
 - [x] Entraîner et comparer une première baseline PySpark ML sur validation ;
-  elle n'améliore pas la MAE de la référence. Voir [docs/model.md](docs/model.md).
+  après extension de l'entraînement, le GBT réduit la MAE sur Monza. Voir
+  [docs/model.md](docs/model.md) ; le test final reste à réaliser.
 - [ ] Tester sur les courses réservées : erreur absolue moyenne en secondes,
   détail par course, tailles d'échantillon et comparaison à la référence.
 - [ ] Ajouter des résumés de télémétrie passée et comparer les modèles sur les
@@ -64,9 +63,14 @@ moins bons que la référence ou que la télémétrie n'apporte rien.
 
 ## 4. Restitution et scénarios
 
-- [ ] Créer une interface Streamlit rejouant une course historique tour par
-  tour avec les seules informations disponibles à chaque instant.
-- [ ] Afficher rythme, prédiction et conditions, avec les limites applicables.
+- [ ] Construire une interface de bureau Rune rejouant une course historique
+  tour par tour. Un premier replay des tours bruts et de la référence
+  « dernier tour » est compilé et testé sur macOS ; le fonctionnement en fenêtre
+  et sur Windows/Linux reste à vérifier.
+- [ ] Intégrer les données préparées et les prédictions du pipeline ; afficher
+  rythme, conditions et limites sans utiliser d'informations futures.
+- [ ] Préparer une distribution reproductible pour le groupe, ainsi qu'une
+  solution de repli si Rune pose problème avant le rendu.
 - [ ] Si les données le permettent, comparer arrêt immédiat et arrêt différé
   sur le même horizon ; afficher hypothèses et incertitudes sans faire passer
   le résultat pour un fait observé.

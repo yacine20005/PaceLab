@@ -16,16 +16,18 @@ la machine sous `.local/` et pointer `JAVA_HOME` sur son répertoire racine.
 Le script et les tests placent les fichiers temporaires Spark et Java sous
 `.local/`. `.venv/`, `.local/`, `data/raw/` et `data/processed/` doivent rester
 ignorés par Git. Aucune commande ne télécharge de données OpenF1.
-NumPy est également installé par `requirements.txt`, car PySpark ML l'utilise
-pour le modèle décrit dans [docs/model.md](model.md).
+Le [README](../README.md#installation-et-utilisation) explique l'installation
+avec uv, la configuration de Java et les commandes de démarrage. NumPy est
+inclus dans les dépendances car PySpark ML l'utilise pour le modèle décrit dans
+[model.md](model.md).
 
 ## Exécution
 
 ```bash
-.venv/bin/python spark_prepare.py --session 11253 --driver 1 --source all \
+uv run --locked python spark_prepare.py --session 11253 --driver 1 --source all \
   --output data/processed/session_11253/driver_1_source_all
 # ou, pour tous les pilotes d'une session disposant de fichiers all.json :
-.venv/bin/python spark_prepare.py --session 11253 --source all \
+uv run --locked python spark_prepare.py --session 11253 --source all \
   --output data/processed/session_11253/all_source_all
 ```
 
@@ -62,6 +64,10 @@ pour ne pas masquer leur diagnostic.
   date météo dupliquée fait échouer le traitement. Les fichiers JSON doivent
   être des listes d'objets. Les relais vides sont acceptés mais signalés via
   le nombre de tours sans relais ; aucun tour sélectionné est une erreur.
+- Un relais initial `stint_number=1`, de `lap_start=1` à `lap_end=0`, est
+  reconnu comme vide uniquement si le deuxième relais du même pilote commence
+  au tour 1 avec une fin valide. Il ne couvre alors aucun tour et est compté
+  dans `empty_initial_stints`. Sans ce successeur, le traitement échoue.
 - Une durée absente, invalide ou non positive devient nulle. Une date sans
   fuseau explicite ou invalide devient nulle. L'instant d'observation est le
   début du tour plus sa durée, en UTC ; sans l'un des deux aucune météo n'est
@@ -89,7 +95,7 @@ pour ne pas masquer leur diagnostic.
 
 ```bash
 mkdir -p .local/spark-tmp
-TMPDIR="$PWD/.local/spark-tmp" .venv/bin/python -m unittest discover -s tests -v
+TMPDIR="$PWD/.local/spark-tmp" uv run --locked python -m unittest discover -s tests -v
 ```
 
 Vérifié localement avec Python 3.11, PySpark 3.5.7 et JDK 17 : 19 tests

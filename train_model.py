@@ -14,9 +14,9 @@ from pyspark.sql import SparkSession, functions as F
 
 
 ROOT = Path(__file__).resolve().parent
-DATASET = ROOT / "data/processed/supervised"
-MODEL_OUTPUT = ROOT / "models/next_lap_delta_gbt"
-METRICS_OUTPUT = ROOT / "models/next_lap_delta_gbt_metrics.json"
+DATASET = ROOT / "data/processed/supervised_expanded"
+MODEL_OUTPUT = ROOT / "models/next_lap_delta_gbt_expanded"
+METRICS_OUTPUT = ROOT / "models/next_lap_delta_gbt_expanded_metrics.json"
 INPUT_FEATURES = [
     "feature_lap_number",
     "feature_last_lap_duration",
@@ -33,7 +33,19 @@ DELTA_LABEL = "_target_lap_delta"
 
 
 def metrics(frame, prediction):
-    """Compute count, MAE and RMSE in seconds for a prediction column."""
+    """Compute validation error metrics for a prediction column.
+
+    Args:
+        frame: Spark DataFrame containing the target and prediction columns.
+        prediction: Name of the column holding predicted lap times in seconds.
+
+    Returns:
+        A dictionary containing the row count, MAE and RMSE in seconds.
+        Spark averages ignore null errors, while the count includes every row.
+
+    Side effects:
+        Runs a Spark aggregation to collect the metrics.
+    """
     scored = frame.withColumn("_absolute_error", F.abs(F.col(LABEL) - F.col(prediction)))
     row = scored.agg(
         F.count("*").alias("n"),
@@ -44,12 +56,42 @@ def metrics(frame, prediction):
 
 
 def paths_overlap(first, second):
-    """Return whether two resolved paths are equal or one contains the other."""
+    """Check whether two resolved paths are equal or nested.
+
+    Args:
+        first: First resolved pathlib.Path.
+        second: Second resolved pathlib.Path.
+
+    Returns:
+        True when either path is the other path or its ancestor.
+    """
     return first == second or first in second.parents or second in first.parents
 
 
 def run(spark, dataset_path, model_path, metrics_path):
-    """Train on eligible train laps and save validation metrics and the model."""
+    """Train on eligible laps and evaluate against the last-lap baseline.
+
+    Only the train and validation partitions are read. The model predicts the
+    change from the previous lap time, not the next lap time directly.
+
+    Args:
+        spark: Active SparkSession.
+        dataset_path: Root of the partitioned supervised Parquet dataset.
+        model_path: Destination directory for the fitted Spark pipeline.
+        metrics_path: Destination JSON file for the evaluation report.
+
+    Returns:
+        A dictionary describing the data, model and validation metrics.
+
+    Raises:
+        FileExistsError: If either output already exists.
+        FileNotFoundError: If a required partition is missing.
+        ValueError: If paths overlap, columns are missing or a split is empty.
+
+    Side effects:
+        Runs Spark jobs and writes the model and metrics; an interrupted write
+        can leave partial output that must be removed before retrying.
+    """
     dataset_path, model_path, metrics_path = (
         dataset_path.resolve(), model_path.resolve(), metrics_path.resolve()
     )
@@ -147,7 +189,19 @@ def run(spark, dataset_path, model_path, metrics_path):
 
 
 def main(argv=None):
-    """Parse CLI arguments and run model training with a local Spark session."""
+    """Run model training from the command line using local Spark.
+
+    Args:
+        argv: Argument strings without the program name, or None for sys.argv.
+
+    Returns:
+        Exit status 0 on success or 1 for a handled file or validation error.
+        Argument parsing errors raise SystemExit.
+
+    Side effects:
+        Sets TMPDIR, creates a temporary directory, starts and stops Spark, writes
+        model outputs, and prints the report or an error.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", type=Path, default=DATASET)
     parser.add_argument("--model-output", type=Path, default=MODEL_OUTPUT)

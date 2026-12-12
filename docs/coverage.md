@@ -14,7 +14,7 @@ les manques. Il ne contient ni analyse ni choix de modèle.
   soit `https://api.openf1.org/v1/<e>?session_key=<clé>`, sans filtre pilote
   ni `limit` (ce paramètre provoque une erreur 404). Endpoints : `sessions`,
   `drivers`, `laps`, `stints`, `weather`, `pit`, `race_control`. La télémétrie
-  (`car_data`) n'a pas été téléchargée pour ces courses.
+  (`car_data`) n'a pas été téléchargée lors de cet inventaire initial.
 - Débit : une requête au plus toutes les 2,1 s (≤ 29/min), via le verrou de
   `openf1_ingest.py` ; les deux requêtes de calendrier ont aussi utilisé ce verrou.
   Au total : 2 requêtes de calendrier et 40 requêtes de session, exécutées
@@ -78,9 +78,10 @@ séparés.
 - Le champ `pit` contient `lane_duration`, `stop_duration` et `pit_duration`.
 - La catégorie `SafetyCar` est absente de `race_control` à Interlagos. Ce n'est
   qu'un constat, sans interprétation.
-- La télémétrie n'est disponible localement que pour Suzuka, pilote 1.
+- Lors de cet inventaire initial, la télémétrie n'était disponible localement
+  que pour Suzuka, pilote 1.
 
-## Proposition de split chronologique (à valider)
+## Split initial à six courses
 
 Elle a été arrêtée **avant** tout examen des performances, à partir de la
 disponibilité et de l'ordre chronologique :
@@ -96,6 +97,41 @@ qu'à l'évaluation finale, pas à choisir les variables ou les paramètres.
 Si la quantité d'entraînement est insuffisante, ajouter d'autres courses
 disponibles et antérieures à Monza (par exemple Miami 11280, Barcelone 11307,
 Spielberg 11315 ou Spa 11334), sans modifier le test.
+
+## Extension décidée le 12 décembre 2026
+
+Avant toute évaluation sur le test, le protocole est étendu aux courses
+principales terminées dont l'identité est connue :
+
+| Ensemble | Sessions |
+|---|---|
+| Entraînement | 11234, 11245, 11253, 11280, 11291, 11299, 11307, 11315, 11326, 11334, 11342, 11353 |
+| Validation | 11361 |
+| Test final | 11369, 11377, 11388, 11396, 11404, 11412, 11420, 11428, 11436 |
+
+Le 12 décembre, les sept endpoints du premier inventaire ont été récupérés
+pour les 16 courses supplémentaires sans écraser les fichiers existants. Pour
+les 22 courses, leurs réponses sont non vides et portent la bonne clé de
+session ; chaque course possède une sortie Parquet préparée. Les sessions sont
+chronologiques et non annulées. Cela ne garantit pas l'absence de données
+manquantes ou d'erreurs à l'intérieur des réponses.
+
+La préparation a rencontré quatre relais initiaux allant du tour 1 au tour 0 :
+un au Canada et trois à Monaco. Ils ont été comptés comme vides après
+vérification qu'un second relais commençait au tour 1 ; voir
+[spark.md](spark.md). La session 11731 reste exclue en raison de
+l'incohérence de son meeting ; Bahreïn et l'Arabie saoudite sont annulés. Les
+sprints ne sont pas inclus. Les anciens résultats de validation portent sur le
+split initial et ne décrivent pas un modèle entraîné sur cet ensemble étendu.
+
+La collecte `car_data` pilote par pilote des 22 courses a été complétée le
+12 décembre 2026. Les 484 fichiers pilote-course sont non vides et contiennent
+les identifiants attendus. Sur les 25 665 tours avec date de début et durée
+positive, chacun dispose d'au moins une mesure de vitesse strictement positive
+pendant son intervalle. Ce contrôle minimal ne garantit pas une télémétrie
+complète, régulière ou fiable sur tout le tour. Les fichiers contiennent aussi
+des mesures hors course ; la qualité des valeurs reste à étudier avant leur
+utilisation dans le modèle.
 
 ## Réserves
 

@@ -10,6 +10,8 @@ du projet évoluent.
 
 Écrire le code, ses commentaires, les docstrings et les messages des scripts
 en anglais. Garder la documentation et les fichiers Markdown en français.
-Chaque fonction, y compris les fonctions de test, doit avoir une docstring
-concise décrivant son rôle. Conserver les interfaces et formats de données
-existants sauf si un changement est explicitement nécessaire et documenté.
+Chaque fonction doit avoir une docstring. Pour les fonctions du pipeline,
+préciser les paramètres, le retour, les erreurs et les effets de bord lorsqu'ils
+sont pertinents ; une description courte suffit pour un test simple. Conserver
+les interfaces et formats de données existants sauf si un changement est
+explicitement nécessaire et documenté.

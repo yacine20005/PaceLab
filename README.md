@@ -1,4 +1,4 @@
-# Pitwall F1 2026
+# PaceLab — Pitwall F1 2026
 
 Projet de cours en industrie : prédire le rythme en Formule 1 et explorer des
 stratégies d'arrêt à partir de données publiques.
@@ -45,10 +45,10 @@ une simulation comme une preuve du meilleur choix réel.
 - Endpoints envisagés : `sessions`, `drivers`, `laps`, `stints`, `car_data`,
   `weather`, `race_control` et `pit`. Ajouter d'autres données seulement si
   elles répondent à un besoin identifié.
-- Six courses 2026 non annulées ont été téléchargées pour les données par tour
-  et de contexte. L'[inventaire](docs/coverage.md) décrit leur couverture et
-  propose un découpage chronologique ; la télémétrie n'est disponible
-  localement que pour un pilote à Suzuka.
+- Les données par tour et de contexte de 22 courses principales de 2026 ont
+  été collectées et préparées ; la télémétrie brute a aussi été collectée
+  pilote par pilote. L'[inventaire](docs/coverage.md) décrit leur couverture,
+  leurs limites et le découpage chronologique.
 - **FastF1** est une solution de repli si OpenF1 ne couvre pas suffisamment le
   besoin. Ne pas supposer que leurs données constituent deux sources
   indépendantes.
@@ -71,7 +71,7 @@ OpenF1 historique
     → données préparées Parquet
     → analyse et visualisations
     → baseline PySpark ML et évaluation chronologique
-    → replay et scénarios dans Streamlit
+    → replay de bureau Rune et scénarios envisagés
 ```
 
 Spark effectue la préparation et le premier modèle ; il n'est pas nécessaire
@@ -82,13 +82,121 @@ Le code est organisé en quatre scripts indépendants, chacun responsable d'une
 étape : ingestion (`openf1_ingest.py`), préparation (`spark_prepare.py`),
 jeu supervisé (`build_dataset.py`) et entraînement (`train_model.py`). Les
 échanges entre étapes se font par fichiers bruts, Parquet et modèle enregistrés
-localement ; les tests se trouvent dans `tests/`. Cette séparation suffit au
-périmètre actuel, sans ajouter de package ou de couches intermédiaires.
+localement ; les tests se trouvent dans `tests/`. L'application Rune se trouve dans
+`desktop/` ; elle lit actuellement les tours bruts OpenF1, indépendamment de
+Spark. L'intégration des résultats du pipeline reste à réaliser.
 
 Le code, les docstrings, les commentaires et les messages des scripts sont
 en anglais ; la documentation et les fichiers Markdown restent en français.
 Les noms de champs déjà produits par les rapports existants restent inchangés
 pour préserver leur compatibilité.
+
+## Installation et utilisation
+
+Toutes les commandes suivantes sont à lancer depuis la racine du dépôt. Le
+projet comporte deux parties indépendantes : les scripts Python pour les
+données et l'application Rust pour le replay.
+
+### 1. Environnement Python avec uv
+
+Installer [uv](https://docs.astral.sh/uv/getting-started/installation/) et un
+JDK 17. Le projet utilise Python 3.11 : uv le sélectionne via
+`.python-version` et peut le télécharger s'il est absent. Installer les
+dépendances verrouillées :
+
+```bash
+uv sync --locked --inexact
+```
+
+Cette commande crée ou met à jour `.venv/` sans supprimer les éventuels paquets
+supplémentaires. Il n'est pas nécessaire d'activer l'environnement : `uv run`
+utilise celui du projet. `pyproject.toml` déclare les dépendances, `uv.lock`
+verrouille leurs versions, et `requirements.txt` est un export pour les
+utilisateurs de pip. Après une modification des dépendances avec `uv add` ou
+`uv remove`, régénérer ce dernier :
+
+```bash
+uv export --locked --format requirements-txt --no-hashes --no-emit-project -o requirements.txt
+```
+
+Pour Spark, `JAVA_HOME` doit pointer vers le JDK 17 et les workers doivent
+utiliser le Python de `.venv`. Sur ce Mac :
+
+```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17
+export PYSPARK_PYTHON="$PWD/.venv/bin/python"
+```
+
+Sur une autre machine macOS ou Linux, adapter `JAVA_HOME` au JDK installé.
+L'ingestion utilise actuellement `fcntl` et ne fonctionne pas nativement sous
+Windows ; le pipeline Windows et WSL ne sont pas encore validés.
+
+### 2. Vérifier les scripts Python
+
+```bash
+mkdir -p .local/spark-tmp
+TMPDIR="$PWD/.local/spark-tmp" uv run --locked python -m unittest discover -s tests -v
+```
+
+Pour récupérer les tours nécessaires au replay, si ce fichier n'existe pas
+encore :
+
+```bash
+uv run --locked python openf1_ingest.py --session 11253 --endpoint laps --driver 1
+```
+
+Pour préparer avec Spark les données locales de Suzuka pour le pilote 1, il
+faut aussi disposer des fichiers `all.json` de `laps` et `stints` ; la météo
+`weather/all.json` est facultative. S'ils sont absents, les récupérer sans
+option `--driver` :
+
+```bash
+uv run --locked python openf1_ingest.py --session 11253 --endpoint laps
+uv run --locked python openf1_ingest.py --session 11253 --endpoint stints
+uv run --locked python openf1_ingest.py --session 11253 --endpoint weather
+```
+
+Le téléchargement refuse de remplacer un fichier existant : ne lancer que les
+commandes correspondant aux fichiers absents. Préparer ensuite les données :
+
+```bash
+uv run --locked python spark_prepare.py --session 11253 --driver 1 --source all \
+  --output data/processed/session_11253/driver_1_example
+```
+
+Le script refuse d'écraser une sortie existante : choisir un autre `--output`
+pour le relancer. Pour construire le jeu supervisé étendu puis entraîner le
+modèle, les 22 sessions listées dans [docs/coverage.md](docs/coverage.md)
+doivent chacune posséder leurs données préparées pour tous les pilotes ainsi
+que les fichiers bruts `race_control/all.json` et `pit/all.json`. Voir aussi
+[docs/spark.md](docs/spark.md). Une fois ces prérequis réunis :
+
+```bash
+uv run --locked python build_dataset.py
+uv run --locked python train_model.py
+```
+
+Ces deux scripts refusent eux aussi d'écraser leurs sorties existantes.
+L'entraînement utilise les partitions d'entraînement et de validation, pas le
+test final. Le jeu étendu et le modèle correspondant ont des chemins par défaut
+distincts des anciennes sorties à six courses ; aucun n'est distribué avec le
+dépôt.
+
+### 3. Lancer l'interface Rune
+
+Rune utilise Rust et Cargo, pas uv. Sur ce Mac, l'installation Rust locale au
+projet permet de lancer directement :
+
+```bash
+CARGO_HOME="$PWD/.local/cargo" RUSTUP_HOME="$PWD/.local/rustup" \
+  CARGO_TARGET_DIR="$PWD/.local/pacelab-target" \
+  .local/cargo/bin/cargo run --locked --manifest-path desktop/Cargo.toml
+```
+
+Sur un autre ordinateur, installer Rust et Cargo 1.99.1 et utiliser les
+commandes de la section « Premier replay de bureau » ci-dessous. Le fichier
+de tours doit également être présent localement : les données sont ignorées
+par Git. Le replay n'utilise pas encore le modèle entraîné.
 
 ### Première ingestion disponible
 
@@ -97,10 +205,10 @@ télécharger une réponse historique à la fois, sans traitement ni dépendance
 externes. Sous macOS ou Linux :
 
 ```bash
-python3 openf1_ingest.py --session 11253 --endpoint laps --driver 1
-python3 openf1_ingest.py --session 11253 --endpoint stints --driver 1
-python3 openf1_ingest.py --session 11253 --endpoint car_data --driver 1
-python3 -m unittest discover -s tests -v
+uv run --locked python openf1_ingest.py --session 11253 --endpoint laps --driver 1
+uv run --locked python openf1_ingest.py --session 11253 --endpoint stints --driver 1
+uv run --locked python openf1_ingest.py --session 11253 --endpoint car_data --driver 1
+uv run --locked python -m unittest discover -s tests -v
 ```
 
 Le résultat est enregistré sous `data/raw/session_<session>/<endpoint>/`, dans
@@ -112,16 +220,63 @@ notamment 429, est signalée et nécessite une nouvelle tentative manuelle.
 
 Au 1er décembre 2026, un échantillon de Suzuka (session 11253, pilote 1) a
 été téléchargé : 53 tours, 2 relais, 1 arrêt, 156 relevés météo pour la
-session et 34 764 mesures de télémétrie. Depuis, les données par tour et de
-contexte de six courses ont été collectées ; voir l'[inventaire et le protocole
-proposé](docs/coverage.md). Cela ne démontre pas la couverture complète de la
-saison. Le script ne collecte pas encore automatiquement la date d'extraction :
+session et 34 764 mesures de télémétrie. La collecte a depuis été étendue à
+22 courses, comme décrit dans l'[inventaire](docs/coverage.md). Le script ne
+collecte pas encore automatiquement la date d'extraction :
 la traçabilité complète reste à mettre en place avant le jeu de données définitif.
 Les réponses sont chargées en mémoire ; un téléchargement de télémétrie sur
 une session entière peut être volumineux.
 
 Les instructions et limites du premier pipeline figurent dans
 [docs/spark.md](docs/spark.md).
+
+### Premier replay de bureau
+
+L'interface expérimentale [Rune](https://github.com/anomalyco/rune), écrite en
+Rust, affiche un pilote et une course historiques tour par tour. Elle présente
+le dernier chrono, les trois tours précédents disponibles et une référence
+« prochain tour = dernier tour ». Elle ne charge pas encore le modèle PySpark,
+la météo ou des scénarios de stratégie. Elle ne filtre pas les arrêts ni les
+neutralisations : la référence peut donc être très mauvaise dans ces cas.
+Elle n'affiche pas les tours futurs ; une valeur manquante reste indisponible.
+
+Rune est en préversion. Sa révision et ses correctifs Cargo sont épinglés dans
+[`desktop/Cargo.toml`](desktop/Cargo.toml) ; le fichier `Cargo.lock` verrouille
+les dépendances. L'objectif est de prendre en charge macOS, Windows et Linux,
+mais seule la compilation macOS et un rendu sans fenêtre ont été vérifiés à ce
+stade. Aucun installeur ni exécutable pour les autres systèmes n'est fourni.
+
+Pour compiler, installer Rust et Cargo 1.99.1, puis lancer depuis la racine du
+projet :
+
+```bash
+cargo run --locked --manifest-path desktop/Cargo.toml
+cargo test --locked --manifest-path desktop/Cargo.toml
+```
+
+Le replay lit par défaut `data/raw/session_11253/laps/driver_1.json`.
+Ce fichier est ignoré par Git : il doit avoir été téléchargé avec la commande
+d'ingestion ci-dessus, ou être remplacé par un fichier OpenF1 local. Pour
+choisir un autre fichier et pilote sous macOS ou Linux :
+
+```bash
+PACELAB_LAPS=data/raw/session_11253/laps/all.json PACELAB_DRIVER=1 \
+  cargo run --locked --manifest-path desktop/Cargo.toml
+```
+
+Sous PowerShell, définir `$env:PACELAB_LAPS` et `$env:PACELAB_DRIVER`, puis
+exécuter la même commande `cargo run`. En cas de fichier absent, invalide ou
+sans tours pour le pilote, l'application affiche l'erreur. Sous Linux, Rune
+demande notamment les bibliothèques d'exécution `libxkbcommon` et
+`libwayland-client` ; consulter ses instructions pour la distribution utilisée.
+
+Sur cette machine uniquement, Rust a été installé sans modifier le système dans
+`.local/` ; pour utiliser cette installation depuis la racine du projet :
+
+```bash
+export CARGO_HOME="$PWD/.local/cargo" RUSTUP_HOME="$PWD/.local/rustup"
+export PATH="$CARGO_HOME/bin:$PATH"
+```
 
 ### Data Engineer
 

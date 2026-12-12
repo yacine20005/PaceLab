@@ -21,6 +21,9 @@ Les chemins peuvent être changés avec `--dataset`, `--model-output` et
 
 ## Résultat de validation — 1er décembre 2026
 
+Ces résultats sont ceux du jeu initial à six courses. Ils ne constituent pas
+une mesure du modèle sur le jeu étendu décidé le 12 décembre.
+
 Le découpage est chronologique et porte sur des courses entières : 2 403
 exemples éligibles de Melbourne, Suzuka et Silverstone pour l'entraînement ;
 847 exemples de Monza pour la validation. Le test final (Interlagos et Las
@@ -31,9 +34,8 @@ Vegas) n'a pas été consulté.
 | Dernier tour | **0,486** | 0,957 |
 | GBT sur l'écart de temps | 0,517 | **0,892** |
 
-Le GBT réduit la RMSE, mais ne bat pas la référence sur la MAE, métrique
-principale retenue. La référence du dernier tour reste donc le choix courant ;
-le modèle complexe ne doit pas être présenté comme une amélioration démontrée.
+Sur ce premier jeu, le GBT réduit la RMSE, mais ne bat pas la référence sur la
+MAE, métrique principale retenue.
 Un premier essai prédisant directement le temps du prochain tour a obtenu une
 MAE de 4,888 s sur cette validation et n'a pas été retenu.
 
@@ -43,5 +45,20 @@ généralisation à de nouveaux circuits. Les résultats sont conditionnels aux
 filtres d'éligibilité décrits dans `build_dataset.py` ; les courses test restent
 réservées pour une évaluation finale après gel des choix méthodologiques.
 
-Le rapport JSON complet, avec métriques par course et paramètres, est généré
-localement par le script et n'est pas versionné avec les données ou modèles.
+## Validation après extension — 12 décembre 2026
+
+Avec 12 courses d'entraînement et 10 380 exemples éligibles, le modèle a été
+réentraîné sur le jeu étendu ; Monza reste la validation (847 exemples).
+
+| Prédicteur | MAE (s) | RMSE (s) |
+|---|---:|---:|
+| Dernier tour | 0,486 | 0,957 |
+| GBT sur l'écart de temps | **0,456** | **0,812** |
+
+Le GBT est meilleur sur ces deux métriques sur cette unique course de
+validation. Ce résultat ne démontre pas encore sa généralisation : les neuf
+courses du test étendu n'ont pas servi à l'évaluation ni à l'entraînement.
+La télémétrie n'entre pas dans ce modèle.
+
+Les rapports JSON complets, avec métriques par course et paramètres, sont
+générés localement et ne sont pas versionnés avec les données ou modèles.

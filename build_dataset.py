@@ -14,14 +14,23 @@ from pyspark.sql import SparkSession, Window, functions as F, types as T
 
 ROOT = Path(__file__).resolve().parent
 SPLITS = {
-    "train": (11234, 11253, 11326),
+    "train": (11234, 11245, 11253, 11280, 11291, 11299,
+              11307, 11315, 11326, 11334, 11342, 11353),
     "validation": (11361,),
-    "test": (11412, 11420),
+    "test": (11369, 11377, 11388, 11396, 11404,
+             11412, 11420, 11428, 11436),
 }
 
 
 def parse_date(value):
-    """Parse an ISO timestamp with an explicit timezone, or return None."""
+    """Parse an ISO timestamp with an explicit timezone.
+
+    Args:
+        value: Timestamp string, possibly ending in Z, or None.
+
+    Returns:
+        A timezone-aware datetime, or None for a missing, invalid or naive string.
+    """
     if not value:
         return None
     try:
@@ -32,14 +41,32 @@ def parse_date(value):
 
 
 def epoch_to_utc(microseconds):
-    """Convert Unix microseconds to an aware UTC datetime, preserving None."""
+    """Convert Unix microseconds to a timezone-aware UTC datetime.
+
+    Args:
+        microseconds: Microseconds since the Unix epoch, or None.
+
+    Returns:
+        A UTC datetime, or None when the input is None.
+    """
     if microseconds is None:
         return None
     return datetime.fromtimestamp(microseconds / 1_000_000, timezone.utc)
 
 
 def race_conditions(events):
-    """Return timed neutralization intervals and event instants from race control."""
+    """Extract neutralization intervals and event instants from race control.
+
+    Args:
+        events: Race-control records containing categories, messages and dates.
+
+    Returns:
+        A tuple of interval triples (start, end, reason) and instant pairs
+        (time, reason). An unclosed interval has None as its end.
+
+    Raises:
+        ValueError: If a relevant event has no valid timezone-aware date.
+    """
     timed = []
     for row in events:
         message = (row.get("message") or "").upper()
@@ -67,7 +94,15 @@ def race_conditions(events):
     instants = []
 
     def close(key, moment):
-        """Close an active interval if the corresponding event was seen."""
+        """Close an active interval if the corresponding event was seen.
+
+        Args:
+            key: Tuple identifying the condition and, when applicable, sector.
+            moment: Time at which the condition ends.
+
+        Side effects:
+            Removes the active entry and appends its interval when present.
+        """
         start = active.pop(key, None)
         if start is not None:
             intervals.append((start, moment, key[0]))
@@ -105,7 +140,18 @@ def race_conditions(events):
 
 
 def condition_reasons(start, end, intervals, instants):
-    """Return exclusion reasons for events overlapping the lap's time interval."""
+    """Find exclusion reasons for events overlapping a lap's time interval.
+
+    Args:
+        start: Timezone-aware lap start, or None.
+        end: Timezone-aware lap end, or None.
+        intervals: Event interval triples returned by race_conditions.
+        instants: Event instant pairs returned by race_conditions.
+
+    Returns:
+        A set of overlapping reason strings, or ``missing_lap_time`` when
+        either lap endpoint is missing. Interval boundaries are inclusive.
+    """
     if start is None or end is None:
         return {"missing_lap_time"}
     reasons = {
@@ -119,7 +165,16 @@ def condition_reasons(start, end, intervals, instants):
 
 
 def large_time_jump(previous, target):
-    """Flag consecutive positive lap times differing by more than 30 seconds."""
+    """Flag consecutive positive lap times differing by more than 30 seconds.
+
+    Args:
+        previous: Current lap duration in seconds, or None.
+        target: Next lap duration in seconds, or None.
+
+    Returns:
+        True if both durations are positive and their absolute difference
+        exceeds 30 seconds; False otherwise.
+    """
     return (
         previous is not None
         and target is not None
@@ -130,7 +185,20 @@ def large_time_jump(previous, target):
 
 
 def load_json(path):
-    """Read a JSON list of objects or raise a descriptive validation error."""
+    """Read and validate a JSON list of objects.
+
+    Args:
+        path: Path to the local JSON file.
+
+    Returns:
+        A list of decoded objects.
+
+    Raises:
+        ValueError: If the file cannot be read, decoded or validated.
+
+    Side effects:
+        Reads the file from disk.
+    """
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
@@ -141,7 +209,18 @@ def load_json(path):
 
 
 def find_parquet(session, processed):
-    """Find the unique completed all-driver Parquet output for a session."""
+    """Find the unique completed all-driver Parquet output for a session.
+
+    Args:
+        session: OpenF1 session key.
+        processed: Root directory of prepared session data.
+
+    Returns:
+        The pathlib.Path of the unique completed output directory.
+
+    Raises:
+        ValueError: If neither or both supported output locations are complete.
+    """
     candidates = [
         processed / f"session_{session}" / "all",
         processed / f"session_{session}" / "all_source_all",
@@ -153,7 +232,18 @@ def find_parquet(session, processed):
 
 
 def pit_laps(rows, session):
-    """Return pit-stop keys as (driver number, lap number) for one session."""
+    """Extract pit-stop keys for one session.
+
+    Args:
+        rows: Pit-stop records with session, driver and lap identifiers.
+        session: Expected OpenF1 session key.
+
+    Returns:
+        A set of (driver number, lap number) integer pairs.
+
+    Raises:
+        ValueError: If a record has a mismatched session or invalid identifiers.
+    """
     result = set()
     for row in rows:
         if row.get("session_key") != session:
@@ -169,7 +259,12 @@ def pit_laps(rows, session):
 
 
 def record_schema():
-    """Define the supervised dataset schema, including eligibility metadata."""
+    """Define the schema of a supervised next-lap record.
+
+    Returns:
+        A Spark StructType containing identifiers, features, the target and
+        eligibility metadata.
+    """
     fields = [
         T.StructField("split", T.StringType(), False),
         T.StructField("session_key", T.IntegerType(), False),
@@ -191,7 +286,26 @@ def record_schema():
 
 
 def session_samples(spark, session, split, processed, raw):
-    """Build consecutive-lap samples and exclusion counts for one session."""
+    """Build consecutive-lap samples and exclusion counts for one session.
+
+    Args:
+        spark: Active SparkSession.
+        session: OpenF1 session key.
+        split: Split label written into each record.
+        processed: Root directory of prepared session Parquet files.
+        raw: Root directory containing race-control and pit JSON files.
+
+    Returns:
+        A tuple containing a list of sample dictionaries and a Counter. A pair
+        can have several exclusion reasons, so their counts can overlap.
+
+    Raises:
+        ValueError: If required files, columns or race events are invalid.
+
+    Side effects:
+        Reads Parquet and JSON files, runs a Spark job, and collects lap pairs
+        into driver memory.
+    """
     parquet = find_parquet(session, processed)
     laps = spark.read.parquet(str(parquet))
     required = {
@@ -285,7 +399,25 @@ def session_samples(spark, session, split, processed, raw):
 
 
 def build(spark, processed, raw, output):
-    """Write all configured race splits and an adjacent quality summary."""
+    """Build the configured race splits and an adjacent quality summary.
+
+    Args:
+        spark: Active SparkSession.
+        processed: Root directory of prepared session Parquet files.
+        raw: Root directory containing race-control and pit JSON files.
+        output: New destination directory for the partitioned Parquet dataset.
+
+    Returns:
+        A dictionary of per-session and per-split quality counts.
+
+    Raises:
+        FileExistsError: If the output or adjacent summary already exists.
+        ValueError: If paths overlap inputs or no consecutive lap pairs are found.
+
+    Side effects:
+        Reads input files, runs Spark jobs, writes the Parquet directory and a
+        sibling JSON report. An interrupted write can leave partial output.
+    """
     processed, raw, output = processed.resolve(), raw.resolve(), output.resolve()
     if output.exists():
         raise FileExistsError(f"output already exists: {output}")
@@ -322,11 +454,23 @@ def build(spark, processed, raw, output):
 
 
 def main(argv=None):
-    """Parse CLI arguments and build the supervised dataset with local Spark."""
+    """Build the supervised dataset from the command line using local Spark.
+
+    Args:
+        argv: Argument strings without the program name, or None for sys.argv.
+
+    Returns:
+        Exit status 0 on success or 1 for a handled file or validation error.
+        Argument parsing errors raise SystemExit.
+
+    Side effects:
+        Sets TMPDIR, creates a temporary directory, starts and stops Spark, writes
+        dataset outputs, and prints the quality report or an error.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--processed-dir", type=Path, default=ROOT / "data/processed")
     parser.add_argument("--raw-dir", type=Path, default=ROOT / "data/raw")
-    parser.add_argument("--output", type=Path, default=ROOT / "data/processed/supervised")
+    parser.add_argument("--output", type=Path, default=ROOT / "data/processed/supervised_expanded")
     args = parser.parse_args(argv)
     local = ROOT / ".local/spark-tmp"
     local.mkdir(parents=True, exist_ok=True)

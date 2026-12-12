@@ -21,7 +21,17 @@ INTERVAL = 2.1  # At most 29 requests per minute across cooperating CLI processe
 
 
 def positive_int(value):
-    """Parse a strictly positive integer for an argparse option."""
+    """Parse a strictly positive integer for an argparse option.
+
+    Args:
+        value: String supplied on the command line.
+
+    Returns:
+        The parsed positive integer.
+
+    Raises:
+        argparse.ArgumentTypeError: If the value is not a positive integer.
+    """
     try:
         number = int(value)
     except ValueError as exc:
@@ -32,7 +42,15 @@ def positive_int(value):
 
 
 def wait_for_request(raw_dir):
-    """Space requests across cooperating processes using a file lock."""
+    """Space requests across cooperating processes using a file lock.
+
+    Args:
+        raw_dir: Directory containing the shared rate-limit file.
+
+    Side effects:
+        Creates the directory if needed, waits while holding an exclusive lock,
+        and updates the file with the current request timestamp.
+    """
     raw_dir.mkdir(parents=True, exist_ok=True)
     with (raw_dir / ".openf1-rate-limit").open("a+", encoding="ascii") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -48,7 +66,21 @@ def wait_for_request(raw_dir):
 
 
 def save_response(path, content, force):
-    """Atomically save raw response bytes, replacing an existing file only if forced."""
+    """Atomically save raw response bytes.
+
+    Args:
+        path: Destination file path.
+        content: Unmodified bytes to write.
+        force: Whether to replace an existing destination.
+
+    Raises:
+        FileExistsError: If the destination exists and force is false.
+        OSError: If creating, writing, linking or replacing the file fails.
+
+    Side effects:
+        Creates parent directories and writes a temporary file before publishing
+        it at the destination. Removes the temporary file afterward.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     pending = path.with_name(f".{path.name}.{uuid4().hex}.part")
     created = False
@@ -66,7 +98,26 @@ def save_response(path, content, force):
 
 
 def ingest(session, endpoint, driver=None, force=False, raw_dir=RAW_DIR):
-    """Validate and download one OpenF1 response; return its path and record count."""
+    """Download and validate one historical OpenF1 response.
+
+    Args:
+        session: Positive OpenF1 session key.
+        endpoint: Supported OpenF1 endpoint name.
+        driver: Optional positive driver number for a supported endpoint.
+        force: Whether to replace an existing destination.
+        raw_dir: Root directory where raw responses and the rate-limit file live.
+
+    Returns:
+        A tuple of the destination path and the number of records saved.
+
+    Raises:
+        ValueError: If arguments or the JSON response are invalid.
+        FileExistsError: If the destination exists and force is false.
+        OSError: If the network request or file operation fails.
+
+    Side effects:
+        Waits for the rate limit, makes an HTTP request, and saves the response.
+    """
     if session <= 0 or endpoint not in ENDPOINTS or (driver is not None and driver <= 0):
         raise ValueError("invalid session, endpoint or driver")
     if driver is not None and endpoint not in DRIVER_ENDPOINTS:
@@ -86,7 +137,11 @@ def ingest(session, endpoint, driver=None, force=False, raw_dir=RAW_DIR):
         content = response.read()
 
     def reject_constant(value):
-        """Reject non-standard JSON numeric constants."""
+        """Raise ValueError for a non-standard JSON constant such as NaN.
+
+        Args:
+            value: The constant supplied by the JSON parser.
+        """
         raise ValueError(f"invalid JSON constant: {value}")
 
     try:
@@ -103,7 +158,18 @@ def ingest(session, endpoint, driver=None, force=False, raw_dir=RAW_DIR):
 
 
 def main(argv=None):
-    """Run the ingestion CLI and return its exit status."""
+    """Run the ingestion command-line interface.
+
+    Args:
+        argv: Argument strings without the program name, or None for sys.argv.
+
+    Returns:
+        Exit status 0 on success or 1 for a handled request or file error.
+        Argument parsing errors raise SystemExit.
+
+    Side effects:
+        Performs ingestion and prints the result or error to the console.
+    """
     parser = argparse.ArgumentParser(
         description="Download one targeted historical OpenF1 response to data/raw (one request, no automatic retry).",
         epilog="Example: python3 openf1_ingest.py --session 1234 --endpoint laps --driver 1",

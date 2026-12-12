@@ -68,7 +68,19 @@ class SparkPreparationTests(unittest.TestCase):
         shutil.rmtree(self.root)
 
     def write(self, endpoint, records, name="driver_1.json"):
-        """Write raw fixture records for one endpoint and return their path."""
+        """Write raw fixture records for one endpoint.
+
+        Args:
+            endpoint: Endpoint directory under the test session.
+            records: JSON-serializable fixture records.
+            name: Destination filename within the endpoint directory.
+
+        Returns:
+            The pathlib.Path of the written fixture file.
+
+        Side effects:
+            Creates the endpoint directory and writes the JSON file.
+        """
         path = self.raw / "session_10" / endpoint / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(records), encoding="utf-8")
@@ -95,6 +107,30 @@ class SparkPreparationTests(unittest.TestCase):
         self.assertEqual(report["qualite"]["weather_dates_invalides"], 1)
         with self.assertRaises(FileExistsError):
             run(self.spark, self.raw, output, 10, 1)
+
+    def test_empty_initial_stint_is_counted_and_does_not_match_laps(self):
+        """Accept a zero-lap initial stint only when a later stint starts at lap one."""
+        self.write("stints", [
+            {"session_key": 10, "driver_number": "01", "stint_number": 1,
+             "lap_start": 1, "lap_end": 0, "compound": "INTERMEDIATE", "tyre_age_at_start": 0},
+            {"session_key": 10, "driver_number": 1, "stint_number": 2,
+             "lap_start": 1, "lap_end": 2, "compound": "MEDIUM", "tyre_age_at_start": 0},
+        ])
+        output = self.root / "output"
+        report = run(self.spark, self.raw, output, 10, 1)
+        rows = {r.lap_number: r.asDict() for r in self.spark.read.parquet(str(output)).collect()}
+        self.assertEqual(report["qualite"]["empty_initial_stints"], 1)
+        self.assertEqual(rows[1]["stint_number"], 2)
+        self.assertEqual(rows[1]["compound"], "MEDIUM")
+
+    def test_empty_initial_stint_without_successor_is_rejected(self):
+        """Do not interpret an unsupported zero endpoint as an empty stint."""
+        self.write("stints", [
+            {"session_key": 10, "driver_number": 1, "stint_number": 1,
+             "lap_start": 1, "lap_end": 0, "compound": "INTERMEDIATE", "tyre_age_at_start": 0},
+        ])
+        with self.assertRaisesRegex(ValueError, "empty initial stint"):
+            run(self.spark, self.raw, self.root / "output", 10, 1)
 
     def test_model_metrics_report_mae_rmse_and_count(self):
         """Check model error metrics against known prediction errors."""
@@ -139,6 +175,13 @@ class SparkPreparationTests(unittest.TestCase):
         ])
         inputs, _ = load_inputs(self.spark, self.raw, 10, 1)
         with self.assertRaisesRegex(ValueError, "overlapping intervals"):
+            prepare(**inputs)
+        self.write("stints", [
+            {"session_key": 10, "driver_number": 1, "stint_number": "1", "lap_start": 1, "lap_end": 2},
+            {"session_key": 10, "driver_number": 1, "stint_number": "01", "lap_start": 3, "lap_end": 4},
+        ])
+        inputs, _ = load_inputs(self.spark, self.raw, 10, 1)
+        with self.assertRaisesRegex(ValueError, "duplicate stint number"):
             prepare(**inputs)
         self.write("stints", [])
         self.write("weather", [{"session_key": 10, "date": "2026-03-29T05:00:00Z"}] * 2, "all.json")
