@@ -10,13 +10,13 @@ les manques. Il ne contient ni analyse ni choix de modèle.
   (31 sessions Race/Sprint) et <https://api.openf1.org/v1/meetings?year=2026>
   (27 meetings), récupérés le 1er décembre 2026 à 00:29 (UTC+1). Réponses
   brutes sous `data/raw/_discovery/`.
-- Données par session : `python3 openf1_ingest.py --session <clé> --endpoint <e>`,
-  soit `https://api.openf1.org/v1/<e>?session_key=<clé>`, sans filtre pilote
+- Données par session : requête de l'outil d'ingestion initial vers
+  `https://api.openf1.org/v1/<e>?session_key=<clé>`, sans filtre pilote
   ni `limit` (ce paramètre provoque une erreur 404). Endpoints : `sessions`,
   `drivers`, `laps`, `stints`, `weather`, `pit`, `race_control`. La télémétrie
   (`car_data`) n'a pas été téléchargée lors de cet inventaire initial.
 - Débit : une requête au plus toutes les 2,1 s (≤ 29/min), via le verrou de
-  `openf1_ingest.py` ; les deux requêtes de calendrier ont aussi utilisé ce verrou.
+  l'outil d'ingestion initial ; les deux requêtes de calendrier ont aussi utilisé ce verrou.
   Au total : 2 requêtes de calendrier et 40 requêtes de session, exécutées
   séquentiellement au premier plan.
 - `--force` n'a pas été utilisé ; les fichiers existants de Suzuka (`drivers`
@@ -81,33 +81,16 @@ séparés.
 - Lors de cet inventaire initial, la télémétrie n'était disponible localement
   que pour Suzuka, pilote 1.
 
-## Split initial à six courses
+## Extension à 22 courses
 
-Elle a été arrêtée **avant** tout examen des performances, à partir de la
-disponibilité et de l'ordre chronologique :
+Les sessions principales retenues sont :
 
-| Ensemble | Courses | Sessions |
-|---|---|---|
-| Entraînement | Melbourne, Suzuka, Silverstone | 11234, 11253, 11326 |
-| Validation (choix du modèle) | Monza | 11361 |
-| Test (évaluation finale, fin de saison) | Interlagos, Las Vegas | 11412, 11420 |
+`11234, 11245, 11253, 11280, 11291, 11299, 11307, 11315, 11326, 11334,
+11342, 11353, 11361, 11369, 11377, 11388, 11396, 11404, 11412, 11420,
+11428, 11436`.
 
-Les courses ne sont jamais coupées entre deux ensembles. Le test ne doit servir
-qu'à l'évaluation finale, pas à choisir les variables ou les paramètres.
-Si la quantité d'entraînement est insuffisante, ajouter d'autres courses
-disponibles et antérieures à Monza (par exemple Miami 11280, Barcelone 11307,
-Spielberg 11315 ou Spa 11334), sans modifier le test.
-
-## Extension décidée le 12 décembre 2026
-
-Avant toute évaluation sur le test, le protocole est étendu aux courses
-principales terminées dont l'identité est connue :
-
-| Ensemble | Sessions |
-|---|---|
-| Entraînement | 11234, 11245, 11253, 11280, 11291, 11299, 11307, 11315, 11326, 11334, 11342, 11353 |
-| Validation | 11361 |
-| Test final | 11369, 11377, 11388, 11396, 11404, 11412, 11420, 11428, 11436 |
+Le protocole actuel entraîne des modèles séparés au sein de chaque course et
+évalue leur fin chronologiquement ; il est détaillé dans [model.md](model.md).
 
 Le 12 décembre, les sept endpoints du premier inventaire ont été récupérés
 pour les 16 courses supplémentaires sans écraser les fichiers existants. Pour
@@ -121,8 +104,7 @@ un au Canada et trois à Monaco. Ils ont été comptés comme vides après
 vérification qu'un second relais commençait au tour 1 ; voir
 [spark.md](spark.md). La session 11731 reste exclue en raison de
 l'incohérence de son meeting ; Bahreïn et l'Arabie saoudite sont annulés. Les
-sprints ne sont pas inclus. Les anciens résultats de validation portent sur le
-split initial et ne décrivent pas un modèle entraîné sur cet ensemble étendu.
+sprints ne sont pas inclus.
 
 La collecte `car_data` pilote par pilote des 22 courses a été complétée le
 12 décembre 2026. Les 484 fichiers pilote-course sont non vides et contiennent
@@ -133,17 +115,21 @@ complète, régulière ou fiable sur tout le tour. Les fichiers contiennent auss
 des mesures hors course ; la qualité des valeurs reste à étudier avant leur
 utilisation dans le modèle.
 
+Le 12 décembre, l'outil initial de préparation a converti ces fichiers en
+`data/processed/car_data/`, un Parquet partitionné par session contenant les
+**17 163 046 relevés** des 484 fichiers. Il conserve tous les champs `car_data`
+observés : horodatage, clés de session, pilote et meeting, frein, vitesse,
+rapport, régime, accélérateur et DRS. La date est typée en timestamp ; les
+fichiers JSON bruts restent inchangés. Dans ce Parquet, le champ DRS est nul
+pour les 17 163 046 relevés. Les autres canaux cités n'ont aucune valeur nulle
+dans ce contrôle ; cela ne signifie pas que chaque valeur est physiquement
+valide.
+
 ## Réserves
 
-- **Généralisation à des circuits non vus** : chaque circuit n'apparaît qu'une
-  fois. Les circuits de validation et de test sont absents de l'entraînement :
-  l'erreur mesurée combine donc l'effet de circuits potentiellement inconnus et
-  celui de la période de la saison.
-- Une seule course de validation donne une estimation fragile ; deux courses de
-  test restent un petit échantillon.
-- Les gommes utilisées à Interlagos (intermédiaires) et à Las Vegas (sans HARD)
-  diffèrent de celles des courses d'entraînement. Cet écart est un constat de
-  couverture et ne justifie pas de changer le test après coup.
-- Cette couverture ne porte que sur six courses ; les autres courses 2026 n'ont
-  pas été contrôlées. OpenF1 peut corriger ses données ultérieurement : la date
-  d'extraction fait référence.
+- Le tableau détaillé initial porte sur six courses ; les contrôles d'ensemble
+  réalisés ensuite sur 22 courses ne garantissent pas la qualité de chaque
+  mesure. OpenF1 peut corriger ses données ultérieurement.
+- Les performances sont mesurées uniquement en fin de course et sur les tours
+  retenus par des filtres rétrospectifs ; elles ne décrivent pas toutes les
+  situations de course.

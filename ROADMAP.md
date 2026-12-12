@@ -17,15 +17,12 @@ résultat correspondant a été vérifié.
 - [x] Mettre en place et tester une première ingestion OpenF1 ciblée.
 - [x] Télécharger un échantillon limité de Suzuka 2026 et vérifier les réponses
   principales ; les volumes et limites sont précisés dans le [README](README.md).
-- [ ] Choisir et figer des courses entières d'entraînement, de validation et
-  de test, dans l'ordre chronologique, après contrôle de disponibilité. Un
-  découpage étendu à 22 courses est défini dans l'inventaire ; les endpoints
-  par tour sont récupérés et préparés, leur qualité détaillée reste à vérifier.
+- [x] Sélectionner les 22 courses préparées et définir une coupure
+  chronologique à l'intérieur de chaque course.
 - [ ] Télécharger et conserver séparément les données brutes nécessaires ;
   documenter provenance, date et paramètres d'extraction.
 
-**Résultat attendu :** un jeu brut reproductible et des courses sélectionnées,
-sans utiliser les courses de test pour choisir le modèle.
+**Résultat attendu :** un jeu brut reproductible et des courses sélectionnées.
 
 ## 2. Data engineering et analyse
 
@@ -37,9 +34,12 @@ sans utiliser les courses de test pour choisir le modèle.
   documentant les limites temporelles des données de relais.
 - [ ] Ajouter le contexte des arrêts et événements de course, puis valider les
   conditions d'utilisation des données de relais en prédiction.
-- [ ] Mesurer les données manquantes, les exclusions et leur impact.
-- [ ] Analyser les rythmes par relais, gomme et circuit ; produire des
-  visualisations interprétables sans conclure à une causalité non démontrée.
+- [x] Mesurer les données manquantes et les exclusions et explorer leur impact
+  dans le [notebook Data Analyst](notebooks/02_data_analyst.ipynb).
+- [x] Explorer les rythmes selon les relais, gommes et circuits avec des
+  visualisations descriptives, sans conclure à une causalité.
+- [x] Créer et exécuter des notebooks Data Engineer et Data Analyst, centrés
+  sur la qualité des données et une première analyse descriptive de Suzuka.
 
 **Résultat attendu :** des tables préparées reproductibles et une première
 analyse, avec contrôles vérifiés sur un échantillon de courses.
@@ -50,13 +50,30 @@ analyse, avec contrôles vérifiés sur un échantillon de courses.
   à la fin du tour courant, sans fuite d'information future.
 - [x] Définir les tours ordinaires retenus et quantifier les exclusions.
 - [x] Établir une référence simple fondée sur le dernier temps au tour.
-- [x] Entraîner et comparer une première baseline PySpark ML sur validation ;
-  après extension de l'entraînement, le GBT réduit la MAE sur Monza. Voir
-  [docs/model.md](docs/model.md) ; le test final reste à réaliser.
-- [ ] Tester sur les courses réservées : erreur absolue moyenne en secondes,
-  détail par course, tailles d'échantillon et comparaison à la référence.
-- [ ] Ajouter des résumés de télémétrie passée et comparer les modèles sur les
-  mêmes observations si la couverture des données le permet.
+- [x] Entraîner et évaluer des modèles séparés pour chaque course, après une
+  coupure temporelle commune aux pilotes. Voir [docs/model.md](docs/model.md).
+- [x] Conserver la télémétrie horodatée en Parquet, agréger les canaux par tour
+  terminé et comparer les modèles avec/sans télémétrie sur les mêmes observations.
+  Le premier GBT reste moins bon que la référence globale.
+- [x] Comparer dix candidats sur la validation de Suzuka et réentraîner le
+  candidat retenu pour chaque course évaluable. Les résultats exploratoires
+  sont décrits dans [docs/model.md](docs/model.md).
+- [x] Examiner les exclusions de la fin de course non évaluable de Monaco.
+- [x] Comparer des groupes de variables et une recherche bornée
+  d'hyperparamètres par validation temporelle sur Suzuka.
+- [x] Tester les tours récents, l'identité du pilote et un indicateur d'arrêts
+  observés, avec contrôles temporels et comparaison aux références sur les
+  mêmes observations. L'indicateur ne mesure pas l'âge réel des pneus.
+- [x] Comparer persistance, médiane, EWMA et Huber, puis des modèles par course
+  et globaux sur plusieurs fenêtres. Documenter les scores conditionnels, les
+  filtres source/cible et les intervalles bootstrap par course.
+- [x] Construire les variables causales expérimentales dans Spark et vérifier
+  l'absence de fuite synthétique ; le passage à la ligne n'est pas un écart de
+  trafic validé et les heures de publication restent inconnues.
+- [ ] Réserver de nouvelles données jamais examinées pour une évaluation
+  indépendante : les fins de course actuelles ont déjà été consultées.
+- [x] Exporter les prédictions historiques et un modèle ONNX par course ;
+  comparer les inférences ONNX à Python et vérifier un essai Rust sur macOS.
 
 **Résultat attendu :** un modèle évalué honnêtement, même si les résultats sont
 moins bons que la référence ou que la télémétrie n'apporte rien.

@@ -15,3 +15,7 @@ préciser les paramètres, le retour, les erreurs et les effets de bord lorsqu'i
 sont pertinents ; une description courte suffit pour un test simple. Conserver
 les interfaces et formats de données existants sauf si un changement est
 explicitement nécessaire et documenté.
+
+La logique Python du projet et ses contrôles sont maintenus dans les trois
+notebooks, sans fichiers source `.py`. Les données, rapports et modèles restent
+séparés des notebooks ; Rune reste une application Rust indépendante.
