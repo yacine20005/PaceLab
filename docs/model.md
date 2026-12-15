@@ -252,9 +252,11 @@ pas déployer d'alerte binaire automatique.
 ### Limites générales
 
 Le modèle classe mieux les situations à risque que les baselines dans cet
-essai, mais sa précision d'alerte est faible. Son Brier global est légèrement
-moins bon que celui de la fréquence lissée : les probabilités ne sont pas
-revendiquées comme calibrées. Le seuil F1 n'est pas un compromis métier validé.
+essai (`0,1801` d'average precision et `0,05881` de Brier brut contre `0,06043`
+pour l'âge, ramené à `0,05823` après calibration Platt), mais sa précision
+d'alerte reste faible. L'ECE uniforme de la fréquence lissée (`0,00048`)
+demeure inférieur à celui de Platt (`0,01051`) : la probabilité brute ne doit pas
+être interprétée sans prudence. Le seuil F1 n'est pas un compromis métier validé.
 Un outil de stratégie opérationnel n'est donc pas démontré.
 
 2026 avait déjà été explorée dans le projet ; les résultats restent
