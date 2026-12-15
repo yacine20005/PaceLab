@@ -81,5 +81,8 @@ case n'est cochée que lorsque le résultat correspondant a été vérifié.
   d'arrêt en 3 interventions de 5 minutes (14 slides + 2 annexes), avec
   [notes orales chronométrées](report/notes_orales.md) et
   [fiche Q&A](report/qa_soutenance.md).
+- [x] Rédiger et compiler le rapport scientifique bilingue en LaTeX
+  ([français](report/rapport_fr.tex), [anglais](report/report_en.tex)) et
+  vérifier les deux PDF correspondants.
 - [ ] Répéter la soutenance à trois voix avec chronomètre et compléter les
   noms des deux collègues.

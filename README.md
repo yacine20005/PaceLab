@@ -204,3 +204,18 @@ orale sont les [notes orales chronométrées](report/notes_orales.md) et la
 cd report
 tectonic presentation.tex
 ```
+
+Le rapport scientifique bilingue est disponible en
+[français (PDF)](report/rapport_fr.pdf) et en
+[anglais (PDF)](report/report_en.pdf). Les sources LaTeX sont
+[rapport_fr.tex](report/rapport_fr.tex) et
+[report_en.tex](report/report_en.tex), avec une charte commune dans
+[rapport_style.tex](report/rapport_style.tex), avec une mise en page
+typographique monochrome et trois graphiques comparant l'average precision,
+le hit-rate conditionnel Top-3 et les performances sous budget d'alertes.
+Depuis le dossier `report/`, compiler les deux langues avec :
+
+```bash
+tectonic rapport_fr.tex
+tectonic report_en.tex
+```

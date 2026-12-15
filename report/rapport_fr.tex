@@ -1,0 +1,273 @@
+\documentclass[11pt,a4paper]{article}
+\input{rapport_style.tex}
+\usepackage[french]{babel}
+\usepackage{csquotes}
+
+\begin{document}
+\reportcover
+  {Anticiper un arrêt au stand}
+  {Protocole causal, classement du risque et limites d'une alerte automatique}
+  {Peut-on estimer, à la fin du tour $n$, la probabilité d'un arrêt observé aux tours $n+1$ ou $n+2$, sans utiliser d'information future ?}
+  {Version du 15 décembre 2026}
+  {Formule 1 / Rapport scientifique}
+  {Question de recherche}
+  {Projet de cours en industrie}
+
+\begin{abstract}
+Ce projet construit une chaîne d'analyse historique du risque d'arrêt en Formule 1 à partir des données publiques OpenF1. Le jeu \texttt{pit\_risk\_v2} réunit 96\,508 tours sources issus de 86 Grands Prix (2023--2026), avec 22 variables causales. Les labels incomplets sont censurés plutôt que transformés en négatifs. Un classifieur CatBoost est appris sur 2023--2024, sélectionné et calibré sur 2025, puis évalué de manière exploratoire sur 2026. L'ajout d'informations de pneus et d'écarts améliore le classement (average precision de 0,1631 à 0,1801 en 2026 ; hit-rate conditionnel Top-3 de 66,37\,\%), mais les simulations sous budget montrent qu'une alerte binaire reste peu utile : le rappel événementiel ne dépasse pas 6,55\,\% avec un budget moyen de 15 alertes par course. La conclusion est donc un score de surveillance post-course, non un outil de stratégie ou une disponibilité en direct.
+
+\textbf{Mots-clés :} Formule 1, OpenF1, PySpark, CatBoost, censure, fuite temporelle, calibration, évaluation événementielle.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\section{Question de recherche et usage visé}
+
+Un arrêt aux stands dépend de la stratégie d'équipe, de l'état de la voiture et d'événements de course parfois soudains. L'objectif retenu est volontairement plus modeste qu'une recommandation stratégique : à la fin estimée d'un tour source $n$, classer le risque qu'un arrêt \emph{observé} survienne au cours des deux tours suivants. Le résultat est destiné à la surveillance et à l'analyse rétrospective.
+
+\keyresult{PÉRIMÈTRE}{Le système estime un risque d'arrêt dans un horizon de deux tours. Il ne choisit pas le moment optimal d'arrêt, ne démontre pas une menace d'undercut et n'est pas présenté comme une alarme live.}
+
+Cette distinction détermine le protocole : il faut empêcher qu'une caractéristique révèle un événement futur, traiter explicitement les fenêtres sans observation complète et séparer les performances par tour de la capacité à retrouver des arrêts distincts.
+
+\section{Données et construction de la cible}
+
+\subsection{Source et couverture}
+
+La source principale est l'API historique OpenF1. Les endpoints exploités sont \texttt{sessions}, \texttt{laps}, \texttt{pit}, \texttt{weather}, \texttt{race\_control}, \texttt{stints} et \texttt{intervals}. Les données couvrent les courses principales, sans sessions Sprint. Six courses initiales de 2023, dépourvues de labels d'arrêt dans l'endpoint \texttt{pit}, ainsi qu'une course annulée sont exclues explicitement ; elles ne sont pas interprétées comme des courses sans arrêt.
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}Xrrrr@{}}
+\toprule
+Saison & Courses & Tours sources & Labels observables & Positifs \\
+\midrule
+2023 & 16 & 17\,852 & 17\,141 & 1\,248 \\
+2024 & 24 & 26\,629 & 25\,614 & 1\,534 \\
+2025 & 24 & 26\,265 & 25\,264 & 1\,501 \\
+2026 & 22 & 25\,762 & 24\,709 & 1\,620 \\
+\midrule
+\textbf{Total} & \textbf{86} & \textbf{96\,508} & \textbf{92\,728} & \textbf{5\,903} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Les 3\,780 autres sources sont censurées ou invalides. En 2026, 840 arrêts distincts ont au moins une source positive observable, sur 867 enregistrements bruts. Un arrêt peut être représenté par plusieurs tours sources : les métriques par ligne et le rappel par événement ne sont donc pas interchangeables. La couverture, les exclusions et les limites sont détaillées dans \href{../docs/coverage.md}{l'inventaire des données}.
+
+\subsection{Label et censure}
+
+Pour chaque tour source $n$, l'instant de référence est sa fin estimée à partir des données de tours. La cible vaut :
+\begin{itemize}
+  \item \textbf{positive} si un arrêt horodaté survient après cette fin et au plus tard dans les deux tours suivants ;
+  \item \textbf{négative} si les deux tours suivants sont consécutifs, terminés et sans arrêt dans la fenêtre ;
+  \item \textbf{censurée} si l'horizon ne peut pas être observé complètement, ou si les temps nécessaires ne sont pas exploitables.
+\end{itemize}
+Aucun filtre rétrospectif de « tours propres » n'est appliqué : les tours sous neutralisation ou associés à un arrêt restent dans le périmètre dès lors que les données le permettent. Cette règle évite de convertir une absence d'observation en preuve d'absence d'arrêt.
+
+\section{Préparation et maîtrise de la fuite temporelle}
+
+Les réponses OpenF1 sont conservées avec leur URL, leur date d'extraction UTC et leur empreinte SHA-256. Le notebook Data Engineer nettoie et joint les données avec PySpark, puis écrit le jeu Parquet partitionné \sourcepath{data/processed/pit\_risk\_v2/}. Le pipeline conserve également \sourcepath{pit\_risk\_v1} comme référence de comparaison.
+
+La version 2 comporte 22 variables : les 14 variables initiales et huit variables issues de \texttt{stints} et \texttt{intervals}. Les jointures suivent l'ordre de disponibilité en \emph{event time} :
+\begin{itemize}
+  \item \texttt{stints} : dernier départ de relais avec \texttt{lap\_start} antérieur ou égal au tour source ; en cas d'égalité, priorité au \texttt{stint\_number} le plus élevé ;
+  \item \texttt{intervals} : dernière mesure telle que \texttt{interval\_us <= end\_us}.
+\end{itemize}
+Les variables ajoutées décrivent la gomme et l'âge du pneu, l'écart au pilote devant et au leader, le statut de voiture retardataire, l'âge de la mesure et son évolution sur un tour. Ni \texttt{lap\_end}, ni la distance finale de course, ni les arrêts futurs ne servent de caractéristiques. Aucune gomme, usure physique ou distance nominale n'est inventée.
+
+\begin{center}
+\begin{tikzpicture}[node distance=7mm, every node/.style={align=center, rounded corners=2pt, minimum height=10mm, text width=32mm, font=\small}]
+  \node[fill=surface,draw=linegrey] (api) {OpenF1\\6 endpoints};
+  \node[fill=surface,draw=linegrey,right=of api] (prep) {Nettoyage\\et contrôles PySpark};
+  \node[fill=surface,draw=linegrey,right=of prep] (features) {Jointures causales\\en event time};
+  \node[fill=surface,draw=linegrey,right=of features] (dataset) {Parquet\\22 variables};
+  \draw[-{Stealth[length=2mm]},thick,ink] (api)--(prep);
+  \draw[-{Stealth[length=2mm]},thick,ink] (prep)--(features);
+  \draw[-{Stealth[length=2mm]},thick,ink] (features)--(dataset);
+\end{tikzpicture}
+\end{center}
+
+Le parseur des messages \texttt{race\_control} sert à des diagnostics de contexte. Les états connus après le checkpoint restent des diagnostics futurs et ne sont pas utilisés comme variables prédictives.
+
+\section{Protocole d'apprentissage et d'évaluation}
+
+Le découpage est chronologique par saison ; aucun mélange aléatoire des saisons ne permet au modèle d'apprendre du futur.
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lrrX@{}}
+\toprule
+Rôle & Période & Sources observables & Usage \\
+\midrule
+Apprentissage & 2023--2024 & 42\,755 & Ajuster le classifieur historique \\
+Sélection et calibration & 2025 & 25\,264 & Comparer 8 configurations ; régler les seuils et Platt \\
+Évaluation exploratoire & 2026 & 24\,709 & Mesurer les classements, la calibration et les budgets \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+L'évaluation 2026 n'est pas un test vierge indépendant : cette saison a déjà été examinée dans le projet. Les résultats décrivent une évaluation exploratoire et ne constituent pas une estimation garantie des performances futures. Les labels 2026 observables comprennent 1\,620 positifs (prévalence 6,56\,\%) et correspondent à 840 arrêts distincts.
+
+Trois familles sont comparées : régression logistique, Histogram Gradient Boosting (HGB) et CatBoost, en huit configurations au total. L'average precision (aire sous la courbe précision-rappel) sert au choix principal, car la cible est rare. La baseline de fréquence lissée par tranches de trois tours depuis le dernier arrêt fournit un repère simple.
+
+\subsection{Classifieur retenu}
+
+La configuration CatBoost retenue utilise 200 itérations, une profondeur de 5, un taux d'apprentissage de 0,03 et une régularisation L2 de 5. Elle est sélectionnée sur 2025 (average precision 0,1798) et reste entraînée uniquement sur 2023--2024 pour l'évaluation 2026. Sur cette même évaluation, la version 2 atteint 0,1801 d'average precision contre 0,0967 pour la baseline d'âge d'arrêt. Le seuil F1 de référence est lui aussi choisi sur 2025 ; il n'est pas optimisé après observation des résultats 2026.
+
+\section{Résultats : discrimination et apport des variables}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lrrr@{}}
+\toprule
+Mesure 2026 & \texttt{pit\_risk\_v1} & \texttt{pit\_risk\_v2} & Évolution \\
+\midrule
+Average precision & 0,163057 & \textbf{0,180059} & +0,0170 \\
+Précision au seuil F1 & 17,42\,\% & \textbf{18,50\,\%} & +1,08 pt \\
+Fausses alertes au seuil F1 & 2\,684 & \textbf{2\,238} & -446 \\
+Brier après Platt & 0,058657 & \textbf{0,058232} & -0,000425 \\
+Hit-rate Top-3 conditionnel & 62,98\,\% & \textbf{66,37\,\%} & +3,39 pts \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+  \foreach \x/\label in {0/0,1.4/0,2.8/0,4.2/0,5.6/0} {
+    \draw[gray!35] (3.6+\x,0.55) -- (3.6+\x,3.55);
+  }
+  \draw[gray] (3.6,0.55) -- (9.2,0.55);
+  \foreach \x/\label in {0/0,1.4/0,2.8/0,4.2/0,5.6/0} {
+    \pgfmathsetmacro{\tick}{\x/28}
+    \draw[gray] (3.6+\x,0.55) -- (3.6+\x,0.48);
+    \node[below] at (3.6+\x,0.45) {\pgfmathprintnumber[fixed,precision=2]{\tick}};
+  }
+  \node[anchor=east] at (3.4,3) {Baseline âge};
+  \fill[gray!40] (3.6,2.88) rectangle (6.31,3.12);
+  \node[anchor=west] at (6.4,3) {0,0967};
+  \node[anchor=east] at (3.4,2) {\texttt{pit\_risk\_v1}};
+  \fill[gray!65] (3.6,1.88) rectangle (8.17,2.12);
+  \node[anchor=west] at (8.24,2) {0,1631};
+  \node[anchor=east] at (3.4,1) {\texttt{pit\_risk\_v2}};
+  \fill[ink] (3.6,0.88) rectangle (8.64,1.12);
+  \node[anchor=west] at (8.71,1) {0,1801};
+  \node[below] at (6.4,-0.05) {Average precision (2026)};
+\end{tikzpicture}
+\caption{L'ajout causal de variables de \texttt{stints} et \texttt{intervals} améliore le classement par rapport à la version 1 et à la baseline d'âge.}
+\end{figure}
+
+L'ajout causal de variables de relais et d'intervalles améliore le classement des sources positives. Sur les onze dernières courses de 2026, l'average precision du modèle historique est 0,1890, contre 0,1119 pour un modèle appris uniquement sur le début de 2026. Cette comparaison est descriptive : 10 des 11 circuits tardifs ont déjà été vus dans l'historique, contre aucun pour le modèle local ; elle ne permet donc pas d'isoler un pur effet de généralisation à de nouveaux circuits.
+
+\subsection{Calibration}
+
+Une régression logistique de calibration de Platt est apprise sur les sorties du classifieur figé et les labels 2025. En 2026, le Brier passe de 0,058810 (score brut) à 0,058232 après calibration ; le log-loss de 0,225726 à 0,224740. L'average precision reste inchangée, puisque Platt conserve l'ordre des scores. La baseline d'âge atteint toutefois un ECE de 0,000476, meilleur que les 0,010506 de Platt : une amélioration du Brier ne signifie donc pas que tous les aspects de la calibration sont supérieurs.
+
+\subsection{Classement causal Top-3}
+
+À chaque checkpoint commun de tour, le classement utilise uniquement la dernière source de chaque pilote déjà terminée et âgée d'au plus 180 secondes. Une fin de tour future d'un autre pilote n'est jamais utilisée. Les sources censurées restent dans le pool ; un arrêt déjà passé ne reçoit aucun crédit et devient inconnu pour cette mesure.
+
+Sur 1\,331 checkpoints, 556 contiennent au moins un positif encore futur et observable dans le pool. Le hit-rate CatBoost v2 est de 66,37\,\% sur ces 556 checkpoints, contre 54,77\,\% pour la baseline d'âge et 47,36\,\% pour la baseline circuit × âge. Le hit-rate est conditionnel à la présence d'un positif dans le pool. Les ex-æquo à la frontière du Top-3 sont moyennés exactement pour cette métrique ; elle est distincte du replay déterministe illustratif, qui détecte 338/840 arrêts (40,24\,\%) et comporte 96 sélections inconnues. Ce score ne signifie ni 66\,\% de précision, ni 66\,\% de tous les arrêts détectés.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=0.1cm,y=1cm,font=\small]
+  \foreach \x in {0,10,20,30,40,50,60,70} {
+    \draw[gray!35] (\x,0.55) -- (\x,3.55);
+    \draw[gray] (\x,0.55) -- (\x,0.48);
+    \node[below] at (\x,0.45) {\x};
+  }
+  \draw[gray] (0,0.55) -- (70,0.55);
+  \node[anchor=east] at (-2,3) {CatBoost v2};
+  \fill[ink] (0,2.88) rectangle (66.37,3.12);
+  \node[anchor=west] at (67.5,3) {66,37\,\%};
+  \node[anchor=east] at (-2,2) {Baseline âge};
+  \fill[gray!55] (0,1.88) rectangle (54.77,2.12);
+  \node[anchor=west] at (56,2) {54,77\,\%};
+  \node[anchor=east] at (-2,1) {Circuit $\times$ âge};
+  \fill[gray!30] (0,0.88) rectangle (47.36,1.12);
+  \node[anchor=west] at (48.5,1) {47,36\,\%};
+  \node[below] at (35,-0.05) {Hit-rate Top-3 conditionnel};
+\end{tikzpicture}
+\caption{Hit-rate moyen sur les 556 checkpoints contenant un positif futur observable. Ce score conditionnel est distinct du rappel par événement du replay déterministe.}
+\end{figure}
+
+\section{Pourquoi l'alerte binaire n'est pas validée}
+
+Le classement peut être utile sans que la conversion en alarme soit opérationnelle. Le budget dur autorise au plus 15 alertes par course et une alerte par pilote et segment d'arrêts connus. Les alertes sont appliquées chronologiquement avec un seuil fixé sur 2025 ; les sélections censurées consomment le budget.
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}Xrrrr@{}}
+\toprule
+Politique sur 2026 & Alertes & Précision observable & Arrêts détectés / 840 & Rappel événementiel \\
+\midrule
+Budget dur, seuil 0,252926 & 238 & 15,55\,\% & 37 & 4,40\,\% \\
+Budget moyen $\leq$15/course, sans plafond & 395 & 13,92\,\% & 55 & 6,55\,\% \\
+Budget moyen avec plafond 15/course & 310 & 15,16\,\% & 47 & 5,60\,\% \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=0.5cm,y=1cm,font=\small]
+  \foreach \x in {0,5,10,15,20} {
+    \draw[gray!35] (\x,0.45) -- (\x,6.35);
+    \draw[gray] (\x,0.45) -- (\x,0.38);
+    \node[below] at (\x,0.35) {\x\,\%};
+  }
+  \draw[gray] (0,0.45) -- (20,0.45);
+  \node[anchor=east] at (-0.35,6) {Budget dur};
+  \fill[ink] (0,5.73) rectangle (15.55,5.97);
+  \node[anchor=west] at (15.8,5.85) {Précision 15,55\,\%};
+  \fill[gray!45] (0,5.40) rectangle (4.40,5.64);
+  \node[anchor=west] at (4.65,5.52) {Rappel 4,40\,\%};
+  \node[anchor=east] at (-0.35,4.55) {Moyen, sans plafond};
+  \fill[ink] (0,4.28) rectangle (13.92,4.52);
+  \node[anchor=west] at (14.2,4.40) {Précision 13,92\,\%};
+  \fill[gray!45] (0,3.95) rectangle (6.55,4.19);
+  \node[anchor=west] at (6.8,4.07) {Rappel 6,55\,\%};
+  \node[anchor=east] at (-0.35,3.1) {Moyen, plafond 15};
+  \fill[ink] (0,2.83) rectangle (15.16,3.07);
+  \node[anchor=west] at (15.4,2.95) {Précision 15,16\,\%};
+  \fill[gray!45] (0,2.50) rectangle (5.60,2.74);
+  \node[anchor=west] at (5.85,2.62) {Rappel 5,60\,\%};
+  \node[below] at (10,0.02) {Pourcentage};
+\end{tikzpicture}
+\caption{La précision des alertes ne doit pas être confondue avec le rappel des arrêts distincts. Même sans plafond en inférence, le rappel événementiel reste limité à 6,55\,\%.}
+\end{figure}
+
+Le budget moyen est défini sur 2025 (au plus 15 alertes par course en moyenne), sans sélection rétrospective des meilleurs scores de la course. Malgré l'amélioration de précision du budget dur par rapport à v1, son rappel est faible ; même sans plafond à l'inférence, environ 93\,\% des événements observables ne sont pas détectés. Un objectif de précision d'alerte de 50\,\% n'est pas atteignable sur 2025 avec au moins 100 alertes. Le système est donc présenté comme un classement de surveillance, pas une alarme automatique.
+
+\section{Analyse des erreurs et limites}
+
+Au seuil F1, 112 des 545 arrêts manqués sont associés à une SC/VSC apparue après la source (20,6\,\%). Cette association aide à interpréter les erreurs, mais l'état postérieur est un diagnostic et ne peut pas expliquer une prédiction comme s'il était connu au départ. Les pneus durs sont moins souvent détectés au seuil F1 que les gommes medium ou soft ; ces différences descriptives ne démontrent pas un effet causal de la gomme.
+
+Les limites principales sont :
+\begin{itemize}
+  \item les heures de publication OpenF1 ne sont pas validées indépendamment ; la causalité démontrée est en temps événementiel, pas une garantie de disponibilité live ;
+  \item les données publiques ne donnent ni l'usure physique des pneus, ni leur température interne, ni le carburant embarqué ;
+  \item les intervalles disponibles ne simulent pas complètement le trafic à la sortie des stands et l'undercut ;
+  \item les trois arrêts 2026 sans tour suivant enregistré ne suffisent pas à confirmer un abandon ;
+  \item les résultats dépendent de la couverture et des labels OpenF1, et le biais de circuit demeure.
+\end{itemize}
+
+\keyresult{CONCLUSION}{Les nouvelles caractéristiques causales améliorent le classement rétrospectif. Les expériences sous budget ne démontrent pas une alerte binaire suffisamment fiable. La conclusion reste un outil d'aide à la surveillance et à l'analyse, sous réserve d'une validation indépendante future.}
+
+\section{Reproductibilité et suites}
+
+La logique du projet est conservée dans trois notebooks : collecte et préparation dans \sourcepath{notebooks/01\_data\_engineer.ipynb}, analyse descriptive dans \sourcepath{notebooks/02\_data\_analyst.ipynb} et modélisation dans \sourcepath{notebooks/03\_data\_scientist.ipynb}. Les tests unitaires et contrôles causaux Spark sont documentés dans le README. Les données, rapports et modèles sont séparés du code des notebooks.
+
+Les suites crédibles sont la validation des heures de publication, une évaluation indépendante sur des courses jamais examinées, l'ajout d'une table sourcée des tours nominaux et une simulation complète des sorties des stands avant toute prétention stratégique. Une interface Streamlit reste postérieure à la soutenance et conditionnée à une valeur démontrée.
+
+\section*{Références et documentation}
+\begin{enumerate}
+  \item OpenF1, documentation de l'API : \url{https://openf1.org/docs/}.
+  \item Apache Spark, documentation PySpark : \url{https://spark.apache.org/docs/latest/api/python/}.
+  \item CatBoost, documentation : \url{https://catboost.ai/docs/}.
+  \item PaceLab, \href{../docs/coverage.md}{inventaire et couverture des données} ; \href{../docs/model.md}{protocole détaillé et résultats}.
+  \item PaceLab, \href{../README.md}{README et commandes de reproduction} ; notebooks de préparation et de modélisation cités dans le rapport.
+\end{enumerate}
+
+\end{document}

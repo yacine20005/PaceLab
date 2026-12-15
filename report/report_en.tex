@@ -1,0 +1,271 @@
+\documentclass[11pt,a4paper]{article}
+\input{rapport_style.tex}
+\usepackage[english]{babel}
+
+\begin{document}
+\reportcover
+  {Anticipating a pit stop}
+  {Causal protocol, risk ranking, and the limits of automated alerts}
+  {At the end of lap $n$, can we estimate the probability of an observed pit stop on lap $n+1$ or $n+2$ without using future information?}
+  {Version: December 15, 2026}
+  {Formula 1 / Scientific report}
+  {Research question}
+  {Industry course project}
+
+\begin{abstract}
+This project builds a historical analysis pipeline for Formula 1 pit-stop risk using public OpenF1 data. The \texttt{pit\_risk\_v2} dataset contains 96,508 lap-level source rows from 86 Formula 1 races (2023--2026), with 22 causal features. Incomplete labels are censored rather than treated as negatives. A CatBoost classifier is trained on 2023--2024, selected and calibrated on 2025, then evaluated exploratorily on 2026. Adding tyre and interval information improves ranking (2026 average precision rises from 0.1631 to 0.1801; conditional Top-3 hit rate reaches 66.37\%), but budget-constrained simulations show that binary alerts remain of limited practical value: event recall is at most 6.55\% with an average budget of 15 alerts per race. The resulting use case is post-race monitoring, not strategy optimization or a live service.
+
+\textbf{Keywords:} Formula 1, OpenF1, PySpark, CatBoost, censoring, temporal leakage, calibration, event-level evaluation.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\section{Research question and intended use}
+
+A pit stop depends on team strategy, car condition, and sometimes sudden race events. This study deliberately targets a narrower task than strategic recommendation: at the estimated end of source lap $n$, rank the risk of an \emph{observed} pit stop during the next two laps. The intended output is a monitoring score for retrospective analysis.
+
+\keyresult{SCOPE}{The system estimates pit-stop risk over a two-lap horizon. It does not choose an optimal pit window, demonstrate an undercut threat, or claim to be a live alerting service.}
+
+This distinction shapes the protocol: features must not reveal future events, windows without complete observation must be treated explicitly, and lap-level performance must be distinguished from the ability to identify unique pit-stop events.
+
+\section{Data and target construction}
+
+\subsection{Source and coverage}
+
+The primary source is the OpenF1 historical API. The endpoints used are \texttt{sessions}, \texttt{laps}, \texttt{pit}, \texttt{weather}, \texttt{race\_control}, \texttt{stints}, and \texttt{intervals}. The study covers main races and excludes Sprint sessions. Six early 2023 races with no pit-stop labels in the \texttt{pit} endpoint, and one cancelled race, are explicitly excluded; they are not treated as races without pit stops.
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lrrrr@{}}
+\toprule
+Season & Races & Source laps & Observable labels & Positives \\
+\midrule
+2023 & 16 & 17,852 & 17,141 & 1,248 \\
+2024 & 24 & 26,629 & 25,614 & 1,534 \\
+2025 & 24 & 26,265 & 25,264 & 1,501 \\
+2026 & 22 & 25,762 & 24,709 & 1,620 \\
+\midrule
+\textbf{Total} & \textbf{86} & \textbf{96,508} & \textbf{92,728} & \textbf{5,903} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The remaining 3,780 source rows are censored or invalid. In 2026, 840 distinct pit stops have at least one observable positive source, out of 867 raw records. A single stop may be represented by multiple source laps, so row-level metrics and event recall are not interchangeable. See the \href{../docs/coverage.md}{data inventory} for coverage, exclusions, and caveats.
+
+\subsection{Label and censoring}
+
+For each source lap $n$, the reference time is its estimated end derived from lap data. The target is:
+\begin{itemize}
+  \item \textbf{positive} if a timestamped pit stop occurs after this end and no later than the next two laps;
+  \item \textbf{negative} if the next two laps are consecutive, completed, and contain no pit stop in the horizon;
+  \item \textbf{censored} if the full horizon cannot be observed, or the required times are unusable.
+\end{itemize}
+No retrospective ``clean laps'' filter is applied: laps under neutralization or associated with a stop remain in scope when the data permit. This prevents lack of observation from being mistaken for evidence that no stop occurred.
+
+\section{Preparation and temporal leakage controls}
+
+OpenF1 responses are retained with their URL, UTC extraction time, and SHA-256 digest. The Data Engineer notebook cleans and joins the data with PySpark, then writes the partitioned Parquet dataset at \sourcepath{data/processed/pit\_risk\_v2/}. The project also retains \sourcepath{pit\_risk\_v1} as a comparison baseline.
+
+Version 2 contains 22 features: the original 14 plus eight features from \texttt{stints} and \texttt{intervals}. Joins follow availability in \emph{event time}:
+\begin{itemize}
+  \item \texttt{stints}: latest stint start no later than the source lap; ties are resolved by preferring the largest \texttt{stint\_number};
+  \item \texttt{intervals}: latest measurement satisfying \texttt{interval\_us <= end\_us}.
+\end{itemize}
+Added features describe compound and tyre age, gap to the car ahead and the leader, lapped status, measurement age, and one-lap interval change. Neither \texttt{lap\_end}, final race distance, nor future pit stops are used as features. No compound, physical wear, or nominal distance is invented.
+
+\begin{center}
+\begin{tikzpicture}[node distance=7mm, every node/.style={align=center, rounded corners=2pt, minimum height=10mm, text width=32mm, font=\small}]
+  \node[fill=surface,draw=linegrey] (api) {OpenF1\\6 endpoints};
+  \node[fill=surface,draw=linegrey,right=of api] (prep) {Cleaning\\and PySpark checks};
+  \node[fill=surface,draw=linegrey,right=of prep] (features) {Causal joins\\in event time};
+  \node[fill=surface,draw=linegrey,right=of features] (dataset) {Parquet\\22 features};
+  \draw[-{Stealth[length=2mm]},thick,ink] (api)--(prep);
+  \draw[-{Stealth[length=2mm]},thick,ink] (prep)--(features);
+  \draw[-{Stealth[length=2mm]},thick,ink] (features)--(dataset);
+\end{tikzpicture}
+\end{center}
+
+The \texttt{race\_control} parser is used for contextual diagnostics. Race states that become known after a checkpoint remain future diagnostics and are not predictor features.
+
+\section{Training and evaluation protocol}
+
+The split is chronological by season; the model cannot learn from future seasons through a random split.
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lrrX@{}}
+\toprule
+Role & Period & Observable rows & Use \\
+\midrule
+Training & 2023--2024 & 42,755 & Fit the historical classifier \\
+Selection and calibration & 2025 & 25,264 & Compare 8 configurations; set thresholds and Platt calibration \\
+Exploratory evaluation & 2026 & 24,709 & Measure ranking, calibration, and alert budgets \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The 2026 evaluation is not a pristine independent test: this season had already been examined during the project. Results are exploratory and do not guarantee future performance. The observable 2026 labels include 1,620 positives (6.56\% prevalence) and correspond to 840 distinct pit stops.
+
+Three model families are compared: Logistic Regression, Histogram Gradient Boosting (HGB), and CatBoost, across eight configurations. Average precision (area under the precision-recall curve) is the primary selection metric because the target is rare. A stop-frequency baseline smoothed in three-lap bins since the previous stop provides a simple reference.
+
+\subsection{Selected classifier}
+
+The selected CatBoost configuration uses 200 iterations, depth 5, learning rate 0.03, and L2 regularization of 5. It is selected on 2025 (average precision 0.1798) and remains trained only on 2023--2024 for 2026 evaluation. On that evaluation, version 2 reaches 0.1801 average precision, compared with 0.0967 for the stop-age baseline. The reference F1 threshold is also selected on 2025; it is not optimized after observing 2026 results.
+
+\section{Results: ranking and feature contribution}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lrrr@{}}
+\toprule
+2026 measure & \texttt{pit\_risk\_v1} & \texttt{pit\_risk\_v2} & Change \\
+\midrule
+Average precision & 0.163057 & \textbf{0.180059} & +0.0170 \\
+Precision at F1 threshold & 17.42\% & \textbf{18.50\%} & +1.08 pp \\
+False alerts at F1 threshold & 2,684 & \textbf{2,238} & -446 \\
+Brier after Platt & 0.058657 & \textbf{0.058232} & -0.000425 \\
+Conditional Top-3 hit rate & 62.98\% & \textbf{66.37\%} & +3.39 pp \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+  \foreach \x in {0,1.4,2.8,4.2,5.6} {
+    \draw[gray!35] (3.6+\x,0.55) -- (3.6+\x,3.55);
+  }
+  \draw[gray] (3.6,0.55) -- (9.2,0.55);
+  \foreach \x/\label in {0/0.00,1.4/0.05,2.8/0.10,4.2/0.15,5.6/0.20} {
+    \draw[gray] (3.6+\x,0.55) -- (3.6+\x,0.48);
+    \node[below] at (3.6+\x,0.45) {\label};
+  }
+  \node[anchor=east] at (3.4,3) {Stop-age baseline};
+  \fill[gray!40] (3.6,2.88) rectangle (6.31,3.12);
+  \node[anchor=west] at (6.4,3) {0.0967};
+  \node[anchor=east] at (3.4,2) {\texttt{pit\_risk\_v1}};
+  \fill[gray!65] (3.6,1.88) rectangle (8.17,2.12);
+  \node[anchor=west] at (8.24,2) {0.1631};
+  \node[anchor=east] at (3.4,1) {\texttt{pit\_risk\_v2}};
+  \fill[ink] (3.6,0.88) rectangle (8.64,1.12);
+  \node[anchor=west] at (8.71,1) {0.1801};
+  \node[below] at (6.4,-0.05) {Average precision (2026)};
+\end{tikzpicture}
+\caption{Adding causal \texttt{stints} and \texttt{intervals} features improves ranking over version 1 and the stop-age baseline.}
+\end{figure}
+
+Adding causal stint and interval information improves the ranking of positive source laps. Over the final 11 races of 2026, the historical model has 0.1890 average precision, versus 0.1119 for a model trained only on the beginning of 2026. This is descriptive: the historical model has seen 10 of the 11 later circuits, while the local model has seen none, so the comparison does not isolate generalization to unseen circuits.
+
+\subsection{Calibration}
+
+A logistic Platt calibrator is fitted to scores from the frozen classifier and 2025 labels. In 2026, Brier score improves from 0.058810 (raw score) to 0.058232 after calibration; log-loss improves from 0.225726 to 0.224740. Average precision is unchanged because Platt preserves score ordering. The stop-age baseline nevertheless has a lower ECE of 0.000476 than Platt's 0.010506: a better Brier score does not imply better calibration on every measure.
+
+\subsection{Causal Top-3 ranking}
+
+At each common lap checkpoint, the ranking uses only each driver's latest already-completed source row, no more than 180 seconds old. It never uses another driver's future lap completion. Censored rows remain in the candidate pool; a stop already completed receives no credit and becomes unknown for this measure.
+
+Of 1,331 checkpoints, 556 contain at least one still-future observable positive in the pool. CatBoost v2's hit rate is 66.37\% on these 556 checkpoints, compared with 54.77\% for the stop-age baseline and 47.36\% for the circuit-by-age baseline. This hit rate is conditional on a positive being present in the pool. Ties at the Top-3 boundary are averaged exactly for this metric; it differs from the illustrative deterministic replay, which detects 338/840 stops (40.24\%) and has 96 unknown selections. This score does not mean 66\% precision or 66\% of all stops detected.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=0.1cm,y=1cm,font=\small]
+  \foreach \x in {0,10,20,30,40,50,60,70} {
+    \draw[gray!35] (\x,0.55) -- (\x,3.55);
+    \draw[gray] (\x,0.55) -- (\x,0.48);
+    \node[below] at (\x,0.45) {\x};
+  }
+  \draw[gray] (0,0.55) -- (70,0.55);
+  \node[anchor=east] at (-2,3) {CatBoost v2};
+  \fill[ink] (0,2.88) rectangle (66.37,3.12);
+  \node[anchor=west] at (67.5,3) {66.37\%};
+  \node[anchor=east] at (-2,2) {Stop-age baseline};
+  \fill[gray!55] (0,1.88) rectangle (54.77,2.12);
+  \node[anchor=west] at (56,2) {54.77\%};
+  \node[anchor=east] at (-2,1) {Circuit-by-age baseline};
+  \fill[gray!30] (0,0.88) rectangle (47.36,1.12);
+  \node[anchor=west] at (48.5,1) {47.36\%};
+  \node[below] at (35,-0.05) {Conditional Top-3 hit rate};
+\end{tikzpicture}
+\caption{Mean hit rate across the 556 checkpoints containing a future observable positive. This conditional score differs from event recall in the deterministic replay.}
+\end{figure}
+
+\section{Why binary alerts are not validated}
+
+A useful ranking does not automatically make an operational alarm. The hard-budget replay allows at most 15 alerts per race and one alert per driver per known-stop segment. Alerts are applied chronologically using a threshold fixed on 2025; censored selections consume the budget.
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}Xrrrr@{}}
+\toprule
+2026 policy & Alerts & Observable precision & Stops detected / 840 & Event recall \\
+\midrule
+Hard budget, threshold 0.252926 & 238 & 15.55\% & 37 & 4.40\% \\
+Mean budget $\leq$15/race, no cap & 395 & 13.92\% & 55 & 6.55\% \\
+Mean budget with 15/race cap & 310 & 15.16\% & 47 & 5.60\% \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=0.5cm,y=1cm,font=\small]
+  \foreach \x in {0,5,10,15,20} {
+    \draw[gray!35] (\x,0.45) -- (\x,6.35);
+    \draw[gray] (\x,0.45) -- (\x,0.38);
+    \node[below] at (\x,0.35) {\x\%};
+  }
+  \draw[gray] (0,0.45) -- (20,0.45);
+  \node[anchor=east] at (-0.35,6) {Hard budget};
+  \fill[ink] (0,5.73) rectangle (15.55,5.97);
+  \node[anchor=west] at (15.8,5.85) {Precision 15.55\%};
+  \fill[gray!45] (0,5.40) rectangle (4.40,5.64);
+  \node[anchor=west] at (4.65,5.52) {Event recall 4.40\%};
+  \node[anchor=east] at (-0.35,4.55) {Mean, uncapped};
+  \fill[ink] (0,4.28) rectangle (13.92,4.52);
+  \node[anchor=west] at (14.2,4.40) {Precision 13.92\%};
+  \fill[gray!45] (0,3.95) rectangle (6.55,4.19);
+  \node[anchor=west] at (6.8,4.07) {Event recall 6.55\%};
+  \node[anchor=east] at (-0.35,3.1) {Mean, capped at 15};
+  \fill[ink] (0,2.83) rectangle (15.16,3.07);
+  \node[anchor=west] at (15.4,2.95) {Precision 15.16\%};
+  \fill[gray!45] (0,2.50) rectangle (5.60,2.74);
+  \node[anchor=west] at (5.85,2.62) {Event recall 5.60\%};
+  \node[below] at (10,0.02) {Percentage};
+\end{tikzpicture}
+\caption{Alert precision must not be conflated with recall of distinct pit-stop events. Even without an inference cap, event recall remains limited to 6.55\%.}
+\end{figure}
+
+The mean budget is defined on 2025 (at most 15 alerts per race on average), without retrospectively selecting the best scores from an entire race. Despite improved hard-budget precision over v1, recall remains low; even without an inference cap, about 93\% of observable events are missed. A 50\% alert precision target is not achievable on 2025 with at least 100 alerts. The system is therefore presented as a monitoring ranking, not an automated alarm.
+
+\section{Error analysis and limitations}
+
+At the F1 threshold, 112 of 545 missed stops are associated with a Safety Car or Virtual Safety Car appearing after the source row (20.6\%). This helps interpret errors, but the later state is a diagnostic and cannot be treated as information available at prediction time. Hard tyres have lower detection at the F1 threshold than medium or soft tyres; these descriptive differences do not establish a causal effect of compound.
+
+The main limitations are:
+\begin{itemize}
+  \item OpenF1 publication times have not been independently validated; demonstrated causality is in event time, not a guarantee of live availability;
+  \item public data do not provide physical tyre wear, internal tyre temperature, or onboard fuel;
+  \item available intervals do not fully simulate pit-exit traffic or an undercut;
+  \item the three 2026 stops with no recorded subsequent lap are not sufficient to confirm a retirement;
+  \item results depend on OpenF1 coverage and labels, and circuit bias remains.
+\end{itemize}
+
+\keyresult{CONCLUSION}{The additional causal features improve retrospective ranking. Budget-constrained experiments do not establish a sufficiently reliable binary alert. The supported conclusion is a monitoring and analysis aid, subject to future independent validation.}
+
+\section{Reproducibility and next steps}
+
+Project logic is maintained in three notebooks: collection and preparation in \sourcepath{notebooks/01\_data\_engineer.ipynb}, descriptive analysis in \sourcepath{notebooks/02\_data\_analyst.ipynb}, and modeling in \sourcepath{notebooks/03\_data\_scientist.ipynb}. Unit tests and causal Spark checks are documented in the README. Data, reports, and models are kept separate from notebook code.
+
+Credible next steps include validating publication times, conducting an independent evaluation on previously unseen races, adding a sourced table of nominal lap counts, and fully simulating pit exits before making strategic claims. A Streamlit interface remains a post-presentation option, contingent on demonstrated value.
+
+\section*{References and project documentation}
+\begin{enumerate}
+  \item OpenF1, API documentation: \url{https://openf1.org/docs/}.
+  \item Apache Spark, PySpark documentation: \url{https://spark.apache.org/docs/latest/api/python/}.
+  \item CatBoost documentation: \url{https://catboost.ai/docs/}.
+  \item PaceLab, \href{../docs/coverage.md}{data coverage inventory}; \href{../docs/model.md}{detailed protocol and results}.
+  \item PaceLab, \href{../README.md}{README and reproduction commands}; preparation and modeling notebooks cited in this report.
+\end{enumerate}
+
+\end{document}

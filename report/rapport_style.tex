@@ -1,0 +1,71 @@
+\usepackage[margin=2.2cm,headheight=22pt,headsep=0.45cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+
+\definecolor{ink}{gray}{0.08}
+\definecolor{muted}{gray}{0.38}
+\definecolor{surface}{gray}{0.96}
+\definecolor{linegrey}{gray}{0.72}
+\hypersetup{hidelinks}
+\color{ink}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{2em}
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.13}
+\setlist[itemize]{leftmargin=1.35em,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=1.55em,itemsep=2pt,topsep=3pt}
+\titleformat{\section}{\large\bfseries\color{ink}}{\thesection}{0.65em}{}
+\titleformat{\subsection}{\normalsize\bfseries\color{ink}}{\thesubsection}{0.65em}{}
+\titlespacing*{\section}{0pt}{15pt}{5pt}
+\titlespacing*{\subsection}{0pt}{10pt}{3pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\bfseries\color{ink}PACELAB}
+\fancyhead[R]{\small\color{muted}2023--2026}
+\fancyfoot[C]{\small\color{muted}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{linegrey}\leaders\hrule height \headrulewidth\hfill}}
+\newcommand{\keyresult}[2]{%
+  \par\medskip\noindent\textbf{#1.}\enspace #2\par\medskip}
+\newcommand{\sourcepath}[1]{\path{#1}}
+\newcommand{\reportcover}[7]{%
+  \pagenumbering{roman}
+  \begin{titlepage}
+  \thispagestyle{empty}
+  \vspace*{1.4cm}
+  {\small\bfseries\MakeUppercase{PACELAB \quad/\quad #5}\par}
+  \vspace{0.35cm}
+  {\color{linegrey}\rule{0.22\linewidth}{0.7pt}\par}
+  \vspace{1.5cm}
+  {\Huge\bfseries\color{ink}#1\par}
+  \vspace{0.45cm}
+  {\large\color{muted}#2\par}
+  \vspace{1.6cm}
+  {\small\bfseries\MakeUppercase{#6}\par}
+  \vspace{0.25cm}
+  \begin{minipage}{0.94\linewidth}
+    \large #3
+  \end{minipage}
+  \vfill
+  {\large\bfseries\color{ink}Yacine Hamadouche\par}
+  \vspace{0.2cm}
+  {\color{muted}#7 \quad\textbullet\quad 2023--2026\par}
+  \vspace{0.15cm}
+  {\color{muted}#4\par}
+  \vspace{0.5cm}
+  {\color{linegrey}\rule{\linewidth}{0.5pt}\par}
+  \end{titlepage}
+  \pagenumbering{arabic}}
