@@ -1,0 +1,814 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+
+\usepackage{iftex}
+\usepackage{fontspec}
+\usepackage[french]{babel}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+
+% Fonts verified locally with fc-list
+\setsansfont[
+  UprightFont=* Regular,
+  BoldFont=* Demi Bold,
+  ItalicFont=* Italic,
+  BoldItalicFont=* Demi Bold Italic
+]{Avenir Next}
+\newfontfamily\numfont{DIN Alternate Bold}
+\setmonofont[Scale=0.84]{Menlo}
+
+% Palette: F1 Pitwall Editorial (restrained, light slides + dark hero cover)
+\definecolor{carbon}{HTML}{111317}
+\definecolor{carbonsoft}{HTML}{1C2027}
+\definecolor{paper}{HTML}{FAFAFA}
+\definecolor{surface}{HTML}{F0F2F5}
+\definecolor{hairline}{HTML}{DCE1E8}
+\definecolor{f1red}{HTML}{E10600}
+\definecolor{steel}{HTML}{5B6470}
+\definecolor{trackgreen}{HTML}{0F8A5F}
+\definecolor{amber}{HTML}{C87A00}
+
+% Beamer clean setup
+\hyphenpenalty=8000
+\exhyphenpenalty=8000
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{}
+\setbeamertemplate{headline}{}
+\setbeamersize{text margin left=8mm,text margin right=8mm}
+\setbeamercolor{background canvas}{bg=paper}
+\setbeamercolor{normal text}{fg=carbon}
+\setbeamercolor{itemize item}{fg=f1red}
+\setbeamertemplate{itemize item}{\raisebox{0.18ex}{\tikz\fill[f1red] (0,0) rectangle (3.4pt,3.4pt);}}
+\setlength{\leftmargini}{1.0em}
+
+% Helpers
+\newcommand{\num}[1]{{\numfont #1}}
+\newcommand{\takeaway}[2]{%
+  \begin{tikzpicture}
+    \node[fill=surface, rounded corners=2pt, inner xsep=8pt, inner ysep=5pt,
+          text width=13.5cm, anchor=west] (b) {%
+      {\fontsize{8.4}{10.5}\selectfont\bfseries\color{f1red}#1\hspace{0.5em}}%
+      {\fontsize{9}{11.5}\selectfont\color{carbon}#2}%
+    };
+    \fill[f1red] (b.north west) rectangle ([xshift=2.5pt]b.south west);
+  \end{tikzpicture}%
+}
+\newcommand{\topruleaccent}[2][f1red]{%
+  \noindent\begin{tikzpicture}\fill[#1] (0,0) rectangle (#2,1.5pt);\end{tikzpicture}\par\vspace{5pt}%
+}
+\newcommand{\cardbox}[4][f1red]{%
+  \begin{tikzpicture}
+    \node[fill=surface, rounded corners=2pt, inner xsep=8pt, inner ysep=6pt,
+          text width=#2, anchor=north west] (c) {%
+      {\fontsize{8}{10}\selectfont\bfseries\color{#1}#3}\par\vspace{3pt}%
+      {\fontsize{9}{12}\selectfont\color{carbon}#4}%
+    };
+    \fill[#1] (c.north west) rectangle ([yshift=-1.8pt]c.north east);
+  \end{tikzpicture}%
+}
+
+% Sector chrome: #1 = active sector (1,2,3,0=annexe), #2 = single active label, #3 = page label, #4 = 1-line title
+\newcommand{\pitheader}[4]{%
+  \vspace*{-4pt}%
+  \noindent\begin{tikzpicture}[x=1mm,y=1mm]
+    \ifnum#1=1 \fill[f1red] (0,0) rectangle (47,0.9); \else \fill[hairline] (0,0) rectangle (47,0.9); \fi
+    \ifnum#1=2 \fill[f1red] (48.5,0) rectangle (95.5,0.9); \else \fill[hairline] (48.5,0) rectangle (95.5,0.9); \fi
+    \ifnum#1=3 \fill[f1red] (97,0) rectangle (144,0.9); \else \fill[hairline] (97,0) rectangle (144,0.9); \fi
+  \end{tikzpicture}\par\vspace{3pt}%
+  \noindent\ifnum#1=0 {\fontsize{7.3}{9}\selectfont\bfseries\color{steel}#2}\else {\fontsize{7.3}{9}\selectfont\bfseries\color{f1red}#2}\fi%
+  \hfill{\fontsize{7.5}{9}\selectfont\numfont\color{steel}#3}\par\vspace{2pt}%
+  \noindent{\fontsize{14.5}{17.5}\selectfont\bfseries\color{carbon}#4}\par\vspace{5pt}%
+}
+
+\begin{document}
+
+% ==============================================================================
+% SLIDE 1 : COVER (DARK PITWALL HERO)
+% ==============================================================================
+{
+\setbeamercolor{background canvas}{bg=carbon}
+\begin{frame}[plain]
+\begin{tikzpicture}[remember picture,overlay,x=1mm,y=1mm]
+  \fill[f1red] (0,88.8) rectangle (54,90);
+  \fill[carbonsoft] (54,88.8) rectangle (160,90);
+  \fill[f1red] (8,51) rectangle (9.2,76);
+\end{tikzpicture}
+
+\vspace*{10mm}
+\hspace*{4mm}\begin{minipage}{13.6cm}
+  {\fontsize{8.5}{10}\selectfont\bfseries\color{f1red}PACELAB \quad/\quad FORMULE 1 \quad/\quad SOUTENANCE 15 MIN}\\[6pt]
+  {\fontsize{27}{31}\selectfont\bfseries\color{white}Risque d'arrêt au stand dans les 2 prochains tours}\\[7pt]
+  {\fontsize{11.5}{15}\selectfont\color{hairline}Pipeline causal PySpark (stints + intervals), diagnostic et évaluation sous budget (2023--2026)}
+\end{minipage}
+
+\vspace*{14mm}
+\begin{columns}[T,totalwidth=14.4cm]
+  \begin{column}{4.55cm}
+    \begin{tikzpicture}
+      \node[fill=carbonsoft, rounded corners=2pt, inner xsep=9pt, inner ysep=8pt,
+            text width=3.9cm, anchor=north west] (s1) {%
+        {\fontsize{7.5}{9}\selectfont\bfseries\color{f1red}SECTEUR 1 \quad 0--5 MIN}\\[3pt]
+        {\fontsize{10.5}{13}\selectfont\bfseries\color{white}Data Engineer}\\[2pt]
+        {\fontsize{8.5}{11}\selectfont\color{hairline}Collègue 1}\\
+        {\fontsize{7.8}{10.5}\selectfont\color{steel}Collecte, causalité \& contrôles}%
+      };
+      \fill[f1red] (s1.north west) rectangle ([yshift=-1.6pt]s1.north east);
+    \end{tikzpicture}
+  \end{column}
+  \begin{column}{4.55cm}
+    \begin{tikzpicture}
+      \node[fill=carbonsoft, rounded corners=2pt, inner xsep=9pt, inner ysep=8pt,
+            text width=3.9cm, anchor=north west] (s2) {%
+        {\fontsize{7.5}{9}\selectfont\bfseries\color{amber}SECTEUR 2 \quad 5--10 MIN}\\[3pt]
+        {\fontsize{10.5}{13}\selectfont\bfseries\color{white}Data Analyst}\\[2pt]
+        {\fontsize{8.5}{11}\selectfont\color{hairline}Collègue 2}\\
+        {\fontsize{7.8}{10.5}\selectfont\color{steel}Gommes, contextes \& erreurs}%
+      };
+      \fill[amber] (s2.north west) rectangle ([yshift=-1.6pt]s2.north east);
+    \end{tikzpicture}
+  \end{column}
+  \begin{column}{4.55cm}
+    \begin{tikzpicture}
+      \node[fill=carbonsoft, rounded corners=2pt, inner xsep=9pt, inner ysep=8pt,
+            text width=3.9cm, anchor=north west] (s3) {%
+        {\fontsize{7.5}{9}\selectfont\bfseries\color{trackgreen}SECTEUR 3 \quad 10--15 MIN}\\[3pt]
+        {\fontsize{10.5}{13}\selectfont\bfseries\color{white}Data Scientist}\\[2pt]
+        {\fontsize{8.5}{11}\selectfont\color{hairline}Yacine Hamadouche}\\
+        {\fontsize{7.8}{10.5}\selectfont\color{steel}Apport v1 $\rightarrow$ v2, Platt \& budgets}%
+      };
+      \fill[trackgreen] (s3.north west) rectangle ([yshift=-1.6pt]s3.north east);
+    \end{tikzpicture}
+  \end{column}
+\end{columns}
+\end{frame}
+}
+
+% ==============================================================================
+% SLIDE 2 : S1 — QUESTION METIER & ARCHITECTURE
+% ==============================================================================
+\begin{frame}[plain]
+\pitheader{1}{S1 \quad·\quad DATA ENGINEER \quad·\quad 0--5 MIN}{02 / 14}{Question métier : prévoir un arrêt imminent, sans fuite}
+
+\begin{columns}[T,totalwidth=14.4cm]
+  \begin{column}{6.5cm}
+    \topruleaccent[f1red]{6.4cm}
+    {\fontsize{11}{14}\selectfont\bfseries\color{carbon}Un problème ciblé et borné}\par\vspace{5pt}
+    \begin{itemize}\setlength{\itemsep}{6pt}
+      \item À la fin du tour $n$, estimer si la voiture s'arrête au tour $n+1$ ou $n+2$.
+      \item Prédire la \textbf{probabilité d'arrêt}, pas le tour optimal pour rentrer.
+      \item Aucune prétention d'\textit{undercut} démontré ni de déploiement live.
+    \end{itemize}
+  \end{column}
+  \begin{column}{7.3cm}
+    \topruleaccent[carbon]{7.2cm}
+    {\fontsize{11}{14}\selectfont\bfseries\color{carbon}Architecture en 3 étages}\par\vspace{4pt}
+    \begin{tikzpicture}[x=1mm,y=1mm]
+      \node[fill=surface, rounded corners=2pt, inner xsep=8pt, inner ysep=4.5pt,
+            text width=6.4cm, anchor=north west] (a) at (0,0) {%
+        {\fontsize{8}{10}\selectfont\bfseries\color{f1red}1. INGESTION OPENF1}\quad
+        {\fontsize{8.8}{11}\selectfont\num{86} GP $\cdot$ 6 endpoints}\\
+        {\fontsize{7.8}{10}\selectfont\color{steel}Tours, arrêts, météo, flags, stints et écarts}%
+      };
+      \node[fill=surface, rounded corners=2pt, inner xsep=8pt, inner ysep=4.5pt,
+            text width=6.4cm, anchor=north west] (b) at (0,-15.5) {%
+        {\fontsize{8}{10}\selectfont\bfseries\color{carbon}2. DATASET CAUSAL PYSPARK}\quad
+        {\fontsize{8.8}{11}\selectfont\num{92\,728} obs.}\\
+        {\fontsize{7.8}{10}\selectfont\color{steel}Jointures temporelles strictes, 22 signaux (\texttt{v2})}%
+      };
+      \node[fill=surface, rounded corners=2pt, inner xsep=8pt, inner ysep=4.5pt,
+            text width=6.4cm, anchor=north west] (c) at (0,-31) {%
+        {\fontsize{8}{10}\selectfont\bfseries\color{trackgreen}3. MODÈLE \& BUDGETS}\quad
+        {\fontsize{8.8}{11}\selectfont CatBoost + Platt}\\
+        {\fontsize{7.8}{10}\selectfont\color{steel}Train 2023--24, réglages 2025, test 2026}%
+      };
+      \draw[-{Stealth[length=1.8mm]}, carbon, line width=0.8pt] (a.south) -- (b.north);
+      \draw[-{Stealth[length=1.8mm]}, carbon, line width=0.8pt] (b.south) -- (c.north);
+    \end{tikzpicture}
+  \end{column}
+\end{columns}
+
+\vfill
+\takeaway{Fil rouge :}{Chaque étape sépare strictement le passé connu à l'instant $n$ de ce qui n'est connu qu'après l'arrivée.}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 3 : S1 — COUVERTURE & PROVENANCE
+% ==============================================================================
+\begin{frame}[plain]
+\pitheader{1}{S1 \quad·\quad DATA ENGINEER \quad·\quad 0--5 MIN}{03 / 14}{Couverture : 86 Grands Prix, 6 endpoints et 92\,728 tours}
+
+\begin{columns}[T,totalwidth=14.4cm]
+  \begin{column}{8.0cm}
+    \topruleaccent[carbon]{7.9cm}
+    {\fontsize{10.5}{13}\selectfont\bfseries\color{carbon}Tours observables par saison et arrêts distincts}\par\vspace{5pt}
+    \begin{tikzpicture}[x=1mm,y=1mm]
+      % Scale: 26000 -> 44mm
+      \foreach \y/\lbl/\obs/\val/\pct/\col in {
+        36/{2023 \quad (16 GP, 6 exclus $\cdot$ \num{653} arrêts)}/{29.0}/{17\,141}/{7,28 \%}/{steel},
+        24/{2024 \quad (24 GP $\cdot$ \num{785} arrêts)}/{43.3}/{25\,614}/{5,99 \%}/{carbon},
+        12/{2025 \quad (24 GP $\cdot$ \num{800} arrêts)}/{42.8}/{25\,264}/{5,94 \%}/{carbon},
+         0/{2026 \quad (22 GP $\cdot$ \num{840} arrêts)}/{41.8}/{24\,709}/{6,56 \%}/{f1red}%
+      }{
+        \node[anchor=south west, inner sep=0, font=\fontsize{8.3}{10}\selectfont\bfseries\color{carbon}] at (0,\y+4.4) {\lbl};
+        \fill[surface] (0,\y) rectangle (44,\y+3.8);
+        \fill[\col] (0,\y) rectangle (\obs,\y+3.8);
+        \node[anchor=west, inner sep=0, font=\fontsize{8.5}{10}\selectfont\numfont\color{carbon}] at (\obs+1.5,\y+1.9) {\val\ {\fontsize{7.5}{9}\selectfont\normalfont\color{steel}(\pct\ pos.)}};
+      }
+    \end{tikzpicture}
+  \end{column}
+  \begin{column}{5.8cm}
+    \topruleaccent[f1red]{5.7cm}
+    {\fontsize{10.5}{13}\selectfont\bfseries\color{carbon}Couverture complète OpenF1}\par\vspace{5pt}
+    \begin{itemize}\setlength{\itemsep}{6pt}
+      \item \textbf{2023 incomplet :} \num{6} premiers GP écartés faute de labels \texttt{pit}, \num{1} GP annulé.
+      \item \textbf{Backfill 86 / 86 :} \texttt{stints} et \texttt{intervals} (\num{2,09} M mesures) présents sur les \num{86} GP.
+      \item \textbf{Total net :} \num{96\,508} sources $\rightarrow$ \num{92\,728} observables (\num{5\,903} positifs) + \num{3\,780} censurées.
+    \end{itemize}
+  \end{column}
+\end{columns}
+
+\vfill
+\takeaway{À retenir :}{Aucune donnée sans label fiable n'entre en apprentissage, et les fins de course incomplètes ne sont pas forcées à zéro.}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 4 : S1 — CAUSALITE EN EVENT TIME & CENSURE
+% ==============================================================================
+\begin{frame}[plain]
+\pitheader{1}{S1 \quad·\quad DATA ENGINEER \quad·\quad 0--5 MIN}{04 / 14}{Causalité en event time : zéro variable calculée dans le futur}
+
+\begin{tikzpicture}[x=1mm,y=1mm]
+  \fill[surface, rounded corners=2pt] (0,0) rectangle (144,17);
+  \draw[carbon, line width=1pt, -{Stealth[length=2mm]}] (6,7.0) -- (138,7.0);
+  \fill[f1red] (24,5.4) rectangle (25.5,8.6);
+  \node[anchor=south, font=\fontsize{8.3}{9.5}\selectfont\bfseries\color{f1red}] at (24.7,9.5) {Fin du tour $n$};
+  \node[anchor=north, font=\fontsize{7.5}{9}\selectfont\color{steel}] at (24.7,4.5) {22 signaux figés};
+  \fill[trackgreen!20] (25.5,6.0) rectangle (98,8.0);
+  \fill[trackgreen] (97,5.4) rectangle (98.5,8.6);
+  \node[anchor=south, font=\fontsize{8.3}{9.5}\selectfont\bfseries\color{trackgreen}] at (66,9.5) {Fenêtre cible : tours $n+1$ ou $n+2$};
+  \node[anchor=north, font=\fontsize{7.5}{9}\selectfont\color{steel}] at (66,4.5) {1 si arrêt, 0 si les 2 tours sont bouclés};
+  \node[anchor=south, font=\fontsize{8.3}{9.5}\selectfont\bfseries\color{amber}] at (120,9.5) {Horizon tronqué};
+  \node[anchor=north, font=\fontsize{7.5}{9}\selectfont\color{steel}] at (120,4.5) {Censuré (\num{3\,780} cas)};
+\end{tikzpicture}
+
+\vspace{4pt}
+\begin{columns}[T,totalwidth=14.4cm]
+  \begin{column}{6.9cm}
+    \cardbox[trackgreen]{6.1cm}{AUTORISÉ AVANT LA FIN DU TOUR $n$}{%
+      \begin{itemize}\setlength{\itemsep}{3pt}
+        \item Temps du tour $n$, deltas passés et arrêts déjà observés.
+        \item Gomme et âge du pneu issus du seul début de relais ($\le n$).
+        \item Derniers météo, drapeaux et écart devant publiés à $\le t_{\text{fin}}(n)$.
+      \end{itemize}%
+    }
+  \end{column}
+  \begin{column}{6.9cm}
+    \cardbox[f1red]{6.1cm}{BLOQUÉ COMME FUITE TEMPORELLE}{%
+      \begin{itemize}\setlength{\itemsep}{3pt}
+        \item Borne finale \texttt{lap\_end} des relais et longueur finale du GP.
+        \item Neutralisation déclenchée \textit{pendant} $n+1$ ou $n+2$.
+        \item Arrêt déjà passé au checkpoint lors des classements Top-3.
+      \end{itemize}%
+    }
+  \end{column}
+\end{columns}
+
+\vfill
+\takeaway{Règle d'or :}{Tout champ futur (\texttt{lap\_end}, drapeaux ultérieurs) est exclu des variables et réservé au seul diagnostic.}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 5 : S1 — CONTROLES PYSPARK & PARSEUR RACE CONTROL
+% ==============================================================================
+\begin{frame}[plain]
+\pitheader{1}{S1 \quad·\quad DATA ENGINEER \quad·\quad 0--5 MIN}{05 / 14}{Contrôles PySpark et parseur de direction de course}
+
+\begin{columns}[T,totalwidth=14.4cm]
+  \begin{column}{6.8cm}
+    \topruleaccent[trackgreen]{6.7cm}
+    {\fontsize{10.5}{13}\selectfont\bfseries\color{carbon}Garde-fous exécutés sur le pipeline}\par\vspace{6pt}
+    \begin{itemize}\setlength{\itemsep}{6pt}
+      \item \textbf{\num{17} tests unitaires} sur l'ingestion, le parseur d'écarts (\texttt{+N LAP}) et \texttt{race\_control}.
+      \item \textbf{Invariance future Spark} sur \num{96\,508} lignes : aucune jointure météo, drapeau, relais ou écart postérieure à $n$.
+      \item \textbf{Forward-fill $O(N \log N)$} : âges d'écarts $\ge 0$ partout (médiane \num{0,183} s).
+    \end{itemize}
+  \end{column}
+  \begin{column}{7.0cm}
+    \topruleaccent[carbon]{6.9cm}
+    {\fontsize{10.5}{13}\selectfont\bfseries\color{carbon}Parseur unique des messages de course}\par\vspace{6pt}
+    \begin{tikzpicture}[x=1mm,y=1mm]
+      \node[fill=surface, rounded corners=2pt, inner xsep=8pt, inner ysep=6pt,
+            text width=6.2cm, anchor=north west] (p1) at (0,0) {%
+        {\fontsize{8}{10}\selectfont\bfseries\color{carbon}FLUX \texttt{race\_control} HORODATÉ}\\[2pt]
+        {\fontsize{8.3}{10.8}\selectfont Reconstitution des intervalles : Drapeau jaune, SC / VSC, Drapeau rouge, Drapeau vert}%
+      };
+      \node[fill=surface, rounded corners=2pt, inner xsep=7pt, inner ysep=5.5pt,
+            text width=2.7cm, anchor=north west] (p2) at (0,-22.5) {%
+        {\fontsize{7.8}{9.5}\selectfont\bfseries\color{trackgreen}AVANT LE TOUR $n$}\\[2pt]
+        {\fontsize{8.1}{10.5}\selectfont Variable d'entrée du modèle}%
+      };
+      \node[fill=surface, rounded corners=2pt, inner xsep=7pt, inner ysep=5.5pt,
+            text width=2.7cm, anchor=north west] (p3) at (35,-22.5) {%
+        {\fontsize{7.8}{9.5}\selectfont\bfseries\color{amber}À L'ARRÊT FUTUR}\\[2pt]
+        {\fontsize{8.1}{10.5}\selectfont Sert au diagnostic des ratés}%
+      };
+      \draw[-{Stealth[length=1.8mm]}, trackgreen, line width=0.9pt] ([xshift=-16mm]p1.south) -- (p2.north);
+      \draw[-{Stealth[length=1.8mm]}, amber, line width=0.9pt] ([xshift=16mm]p1.south) -- (p3.north);
+    \end{tikzpicture}
+  \end{column}
+\end{columns}
+
+\vfill
+\takeaway{Passage de relais :}{La table causale \texttt{pit\_risk\_v2} est propre et vérifiée ; le Data Analyst mesure ce que les gommes et écarts changent.}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 6 : S2 — CE QUE LES DONNEES MESURENT ET NE MESURENT PAS
+% ==============================================================================
+\begin{frame}[plain]
+\pitheader{2}{S2 \quad·\quad DATA ANALYST \quad·\quad 5--10 MIN}{06 / 14}{22 variables causales -- et trois angles morts qui restent}
+
+\begin{columns}[T,totalwidth=14.4cm]
+  \begin{column}{6.9cm}
+    \topruleaccent[trackgreen]{6.8cm}
+    {\fontsize{10.5}{13}\selectfont\bfseries\color{carbon}Signaux observables à la fin du tour $n$ (\texttt{v2})}\par\vspace{6pt}
+    \begin{itemize}\setlength{\itemsep}{5.5pt}
+      \item \textbf{Gommes et âge causal :} composé déclaré (\num{99,99 \%}) et âge du pneu depuis le départ du relais.
+      \item \textbf{Écarts en piste :} écart à la voiture devant (méd. \num{2,08} s), écart au leader, statut doublé et variation sur 1 tour.
+      \item \textbf{Rythme \& contexte :} durée du tour, deltas passés, pluie, température piste et drapeaux.
+    \end{itemize}
+  \end{column}
+  \begin{column}{6.9cm}
+    \topruleaccent[f1red]{6.8cm}
+    {\fontsize{10.5}{13}\selectfont\bfseries\color{carbon}Trois angles morts persistants}\par\vspace{6pt}
+    \begin{itemize}\setlength{\itemsep}{5.5pt}
+      \item \textbf{Physique interne :} ni dégradation réelle, ni température interne des pneus, ni carburant.
+      \item \textbf{Tactique complète :} pas de table de tours nominaux ni de simulation d'\textit{undercut} à la sortie des stands.
+      \item \textbf{Futur imprévisible :} une Safety Car déclenchée 30 s plus tard reste invisible au tour $n$.
+    \end{itemize}
+  \end{column}
+\end{columns}
+
+\vfill
+\takeaway{Conséquence directe :}{On lève l'aveuglement sur les gommes et l'écart devant, sans voir les consignes internes ni le futur.}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 7 : S2 — RARETE DE LA CIBLE & PROFIL PAR GOMME
+% ==============================================================================
+\begin{frame}[plain]
+\pitheader{2}{S2 \quad·\quad DATA ANALYST \quad·\quad 5--10 MIN}{07 / 14}{Cible rare (6,37 \%) : le signal mécanique net des gommes}
+
+\begin{columns}[T,totalwidth=14.4cm]
+  \begin{column}{8.2cm}
+    \topruleaccent[carbon]{8.1cm}
+    {\fontsize{10.5}{13}\selectfont\bfseries\color{carbon}Taux d'arrêt selon la gomme et l'âge du pneu (2023--2026)}\par\vspace{4pt}
+    \begin{tikzpicture}[x=1mm,y=1mm]
+      % x: bucket 0..33 -> 8..72 (scale x = 8 + bucket*1.9) ; y: 0..25% -> 5..35 (scale y = 5 + pct*1.2)
+      \draw[hairline, line width=0.6pt] (7,5) -- (76,5);
+      \draw[hairline, line width=0.6pt, dashed] (7,17) -- (76,17);
+      \draw[hairline, line width=0.6pt, dashed] (7,29) -- (76,29);
+      \node[anchor=east, font=\fontsize{7}{8}\selectfont\color{steel}] at (6,5) {0\%};
+      \node[anchor=east, font=\fontsize{7}{8}\selectfont\color{steel}] at (6,17) {10\%};
+      \node[anchor=east, font=\fontsize{7}{8}\selectfont\color{steel}] at (6,29) {20\%};
+
+      % HARD: (0,1.14),(3,0.87),(6,1.19),(9,2.06),(12,2.97),(15,5.79),(18,5.88),(21,7.77),(24,9.13),(27,7.71),(30,7.19),(33,4.95)
+      \draw[steel, line width=1.4pt]
+        (8.0,6.4) -- (13.7,6.0) -- (19.4,6.4) -- (25.1,7.5) --
+        (30.8,8.6) -- (36.5,11.9) -- (42.2,12.1) -- (47.9,14.3) --
+        (53.6,16.0) -- (59.3,14.3) -- (65.0,13.6) -- (70.7,10.9);
+      \node[anchor=south, font=\fontsize{7.5}{8.5}\selectfont\bfseries\color{steel}] at (66,14.2) {HARD};
+
+      % MEDIUM: (0,1.81),(3,2.53),(6,4.71),(9,7.30),(12,8.82),(15,12.33),(18,13.03),(21,13.35),(24,15.00),(27,18.63),(30,15.77),(33,22.74)
+      \draw[amber, line width=1.4pt]
+        (8.0,7.2) -- (13.7,8.0) -- (19.4,10.7) -- (25.1,13.8) --
+        (30.8,15.6) -- (36.5,19.8) -- (42.2,20.6) -- (47.9,21.0) --
+        (53.6,23.0) -- (59.3,27.4) -- (65.0,23.9) -- (70.7,32.3);
+      \node[anchor=east, font=\fontsize{7.5}{8.5}\selectfont\bfseries\color{amber}] at (57,28.5) {MEDIUM};
+
+      % SOFT: (0,5.30),(3,4.61),(6,5.46),(9,7.27),(12,10.24),(15,9.23),(18,9.61),(21,10.40),(24,13.39),(27,15.64),(30,21.11),(33,23.01)
+      \draw[f1red, line width=1.4pt]
+        (8.0,11.4) -- (13.7,10.5) -- (19.4,11.6) -- (25.1,13.7) --
+        (30.8,17.3) -- (36.5,16.1) -- (42.2,16.5) -- (47.9,17.5) --
+        (53.6,21.1) -- (59.3,23.8) -- (65.0,30.3) -- (70.7,32.6);
+      \node[anchor=east, font=\fontsize{7.5}{8.5}\selectfont\bfseries\color{f1red}] at (29,18.5) {SOFT};
+
+      \foreach \x/\lbl in {8/0, 19.4/6, 30.8/12, 42.2/18, 53.6/24, 65.0/30, 70.7/33}{
+        \node[anchor=north, font=\fontsize{7.5}{9}\selectfont\color{steel}] at (\x,4) {\lbl};
+      }
+      \node[anchor=north, font=\fontsize{7.5}{9}\selectfont\color{steel}] at (41,0.5) {Âge causal du train de pneus (tours)};
+    \end{tikzpicture}
+  \end{column}
+  \begin{column}{5.6cm}
+    \topruleaccent[f1red]{5.5cm}
+    {\fontsize{10.5}{13}\selectfont\bfseries\color{carbon}Ce que séparent les gommes}\par\vspace{5pt}
+    \begin{itemize}\setlength{\itemsep}{6pt}
+      \item \textbf{HARD (\num{4,03 \%}) :} reste sous \num{3 \%} jusqu'au 12\textsuperscript{e} tour, pic à \num{9,1 \%}.
+      \item \textbf{MEDIUM (\num{7,90 \%}) \& SOFT (\num{7,97 \%}) :} \num{10}--\num{12} \% dès 12--15 t., pic \num{23 \%}.
+      \item \textbf{Aucun filtre rétrospectif :} les \num{93,6 \%} de négatifs restent conservés.
+    \end{itemize}
+  \end{column}
+\end{columns}
+
+\vfill
+\takeaway{Point clé :}{Des fenêtres d'arrêt distinctes émergent selon la gomme, invisibles sur le seul âge du relais.}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 8 : S2 — ASYMETRIE DES CONTEXTES & REGIMES A L'ARRET
+% ==============================================================================
+\begin{frame}[plain]
+\pitheader{2}{S2 \quad·\quad DATA ANALYST \quad·\quad 5--10 MIN}{08 / 14}{Des arrêts faciles à anticiper, d'autres non (2026)}
+
+\begin{columns}[T,totalwidth=14.4cm]
+  \begin{column}{7.3cm}
+    \topruleaccent[f1red]{7.2cm}
+    {\fontsize{10.5}{13}\selectfont\bfseries\color{carbon}Taux de détection au seuil F1 par contexte (\texttt{v2})}\par\vspace{5pt}
+    \begin{tikzpicture}[x=1mm,y=1mm]
+      % Scale: 100% -> 56mm
+      \foreach \y/\lbl/\w/\val/\sub/\col in {
+        33/{1\textsuperscript{er} arrêt observé}/{30.5}/{54,5 \%}/{(\num{232} / \num{426})}/{trackgreen},
+        22/{Gommes MEDIUM / SOFT}/{23.2}/{41,5 \%}/{(\num{257} / \num{620})}/{carbon},
+        11/{Gomme HARD}/{11.0}/{19,6 \%}/{(\num{38} / \num{194})}/{amber},
+         0/{Arrêts suivants (2\textsuperscript{e}+)}/{8.5}/{15,2 \%}/{(\num{63} / \num{414})}/{f1red}%
+      }{
+        \node[anchor=south west, inner sep=0, font=\fontsize{8.5}{10}\selectfont\bfseries\color{carbon}] at (0,\y+4.2) {\lbl};
+        \fill[surface] (0,\y) rectangle (56,\y+3.6);
+        \fill[\col] (0,\y) rectangle (\w,\y+3.6);
+        \node[anchor=west, inner sep=0, font=\fontsize{8.5}{10}\selectfont\numfont\color{carbon}] at (\w+1.5,\y+1.8) {\val\ {\fontsize{7.5}{9}\selectfont\normalfont\color{steel}\sub}};
+      }
+    \end{tikzpicture}
+  \end{column}
+  \begin{column}{6.5cm}
+    \topruleaccent[carbon]{6.4cm}
+    {\fontsize{10.5}{13}\selectfont\bfseries\color{carbon}Sous quel drapeau tombent les \num{840} arrêts ?}\par\vspace{6pt}
+    \begin{itemize}\setlength{\itemsep}{6pt}
+      \item \textbf{\num{600} sous drapeau vert :} \num{214} détectés, \num{386} manqués (\num{0/26} sous INTER).
+      \item \textbf{\num{178} SC/VSC après le tour $n$ :} \num{112} manqués, soit \textbf{20,6 \%} de tous les arrêts ratés.
+      \item \textbf{\num{47} SC déjà active à $n$} et \textbf{\num{15} drapeau rouge} : fenêtre trop courte ou neutr. récente.
+    \end{itemize}
+  \end{column}
+\end{columns}
+
+\vfill
+\takeaway{Diagnostic :}{Le modèle capte bien les premiers relais en tendres/médiums (\num{42 \%}), mais peine sur les longs relais \texttt{HARD} et les 2\textsuperscript{e} arrêts.}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 9 : S2 — TROIS DIAGNOSTICS D'ERREURS & TRANSITION
+% ==============================================================================
+\begin{frame}[plain]
+\pitheader{2}{S2 \quad·\quad DATA ANALYST \quad·\quad 5--10 MIN}{09 / 14}{Origine des 2\,238 fausses alertes et impasse du seuil}
+
+\begin{columns}[T,totalwidth=14.4cm]
+  \begin{column}{7.3cm}
+    \topruleaccent[carbon]{7.2cm}
+    {\fontsize{10.5}{13}\selectfont\bfseries\color{carbon}Répartition temporelle des \num{2\,238} fausses alertes (\texttt{v2})}\par\vspace{4pt}
+    \begin{tikzpicture}[x=1mm,y=1mm]
+      % Scale: 65% -> 54mm
+      \foreach \y/\lbl/\w/\val/\sub/\col in {
+        30/{Trop tôt de 1 à 3 tours ($n+3$ à $n+5$)}/{22.2}/{26,8 \%}/{(\num{599})}/{amber},
+        20/{Arrêt beaucoup plus tard ($n+6$ et +)}/{50.4}/{60,6 \%}/{(\num{1\,357})}/{f1red},
+        10/{Aucun arrêt avant l'arrivée}/{9.0}/{10,8 \%}/{(\num{242})}/{steel},
+         0/{Même tour ou tour précédent}/{1.5}/{1,8 \%}/{(\num{40})}/{carbon}%
+      }{
+        \node[anchor=south west, inner sep=0, font=\fontsize{8.2}{9.5}\selectfont\bfseries\color{carbon}] at (0,\y+3.9) {\lbl};
+        \fill[surface] (0,\y) rectangle (54,\y+3.4);
+        \fill[\col] (0,\y) rectangle (\w,\y+3.4);
+        \node[anchor=west, inner sep=0, font=\fontsize{8.3}{9.5}\selectfont\numfont\color{carbon}] at (\w+1.4,\y+1.7) {\val\ {\fontsize{7.2}{8.5}\selectfont\normalfont\color{steel}\sub}};
+      }
+    \end{tikzpicture}
+  \end{column}
+  \begin{column}{6.5cm}
+    \topruleaccent[f1red]{6.4cm}
+    {\fontsize{10}{12.5}\selectfont\bfseries\color{carbon}Piège des circuits extrêmes}\par\vspace{3pt}
+    {\fontsize{9}{12}\selectfont\color{carbon}Monaco (\num{292} fausses alertes, précision \num{7,0 \%}), Baku (\num{245}, \num{13,4 \%}) et Montréal (\num{192}, \num{11,5 \%}).}\par\vspace{8pt}
+    \topruleaccent[carbon]{6.4cm}
+    {\fontsize{10}{12.5}\selectfont\bfseries\color{carbon}Compromis précision / rappel (\texttt{v2})}\par\vspace{3pt}
+    {\fontsize{9}{12}\selectfont
+    \begin{itemize}\setlength{\itemsep}{3pt}
+      \item Seuil F1 : \textbf{18,5 \%} préc., \textbf{35,1 \%} rappel (\num{-446} fausses vs \texttt{v1}).
+      \item Cible 30 \% : \textbf{31,3 \%} préc., \textbf{14,4 \%} rappel (\num{121} arrêts vs \num{75}).
+      \item Cible 50 \% : toujours infaisable dès 2025 (max 37,3 \%).
+    \end{itemize}}
+  \end{column}
+\end{columns}
+
+\vfill
+\takeaway{Transition :}{Les gommes réduisent les fausses alertes, mais un seuil binaire reste insuffisant pour alerter seul.}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 10 : S3 — PROTOCOLE MULTI-SAISONS & APPORT V1 -> V2
+% ==============================================================================
+\begin{frame}[plain]
+\pitheader{3}{S3 \quad·\quad DATA SCIENTIST \quad·\quad 10--15 MIN}{10 / 14}{Protocole figé et gain mesuré de pit\_risk\_v1 à pit\_risk\_v2}
+
+\begin{tikzpicture}[x=1mm,y=1mm]
+  \fill[surface, rounded corners=2pt] (0,0) rectangle (45,10);
+  \fill[carbon] (0,9.0) rectangle (45,10);
+  \node[anchor=north west, font=\fontsize{7.5}{9}\selectfont\bfseries\color{carbon}] at (2.5,8.2) {2023--2024 : TRAIN};
+  \node[anchor=north west, font=\fontsize{7.8}{9.5}\selectfont\color{steel}] at (2.5,4.2) {\num{42\,755} obs. $\rightarrow$ modèle figé};
+
+  \fill[surface, rounded corners=2pt] (49.5,0) rectangle (94.5,10);
+  \fill[amber] (49.5,9.0) rectangle (94.5,10);
+  \node[anchor=north west, font=\fontsize{7.5}{9}\selectfont\bfseries\color{amber}] at (52,8.2) {2025 : RÉGLAGES \& PLATT};
+  \node[anchor=north west, font=\fontsize{7.8}{9.5}\selectfont\color{steel}] at (52,4.2) {Sélection, Top-3 et seuils};
+
+  \fill[surface, rounded corners=2pt] (99,0) rectangle (144,10);
+  \fill[f1red] (99,9.0) rectangle (144,10);
+  \node[anchor=north west, font=\fontsize{7.5}{9}\selectfont\bfseries\color{f1red}] at (101.5,8.2) {2026 : TEST EXPLORATOIRE};
+  \node[anchor=north west, font=\fontsize{7.8}{9.5}\selectfont\color{steel}] at (101.5,4.2) {\num{24\,709} obs. (sans ré-entraîner)};
+\end{tikzpicture}
+
+\vspace{4pt}
+\begin{columns}[T,totalwidth=14.4cm]
+  \begin{column}{7.8cm}
+    \topruleaccent[trackgreen]{7.7cm}
+    {\fontsize{10.5}{13}\selectfont\bfseries\color{carbon}Average Precision sur 2026 (base positive : 6,56 \%)}\par\vspace{4pt}
+    \begin{tikzpicture}[x=1mm,y=1mm]
+      % Scale: 0.22 -> 60mm
+      \foreach \y/\lbl/\w/\val/\col in {
+        24/{CatBoost v2 (22 var. : stints + intervals)}/{49.1}/{0,180}/{trackgreen},
+        16/{CatBoost v1 (14 var. sans gommes)}/{44.5}/{0,163}/{carbon},
+         8/{Baseline âge du relais}/{26.4}/{0,097}/{steel},
+         0/{Baseline constante}/{17.9}/{0,066}/{hairline}%
+      }{
+        \node[anchor=south west, inner sep=0, font=\fontsize{8.1}{9.5}\selectfont\bfseries\color{carbon}] at (0,\y+3.8) {\lbl};
+        \fill[surface] (0,\y) rectangle (60,\y+3.2);
+        \fill[\col] (0,\y) rectangle (\w,\y+3.2);
+        \node[anchor=west, inner sep=0, font=\fontsize{8.5}{9.5}\selectfont\numfont\color{carbon}] at (\w+1.8,\y+1.6) {\val};
+      }
+    \end{tikzpicture}
+  \end{column}
+  \begin{column}{6.0cm}
+    \topruleaccent[carbon]{5.9cm}
+    {\fontsize{10.5}{13}\selectfont\bfseries\color{carbon}Comparatif honnête \texttt{v1 $\rightarrow$ v2}}\par\vspace{4pt}
+    \begin{itemize}\setlength{\itemsep}{4pt}
+      \item \textbf{+10,4 \% d'AP :} CatBoost gagne sur 2025 parmi \num{8} modèles (\num{0,180} vs \num{0,163} en \texttt{v1}).
+      \item \textbf{Zéro fuite de test :} la règle technique 2026 ayant servi à cadrer la cible, 2026 reste exploratoire.
+    \end{itemize}
+  \end{column}
+\end{columns}
+
+\vfill
+\takeaway{Signal réel :}{Les gommes et écarts font gagner presque +2 points d'AP (+10,4 \% relatifs) et coupent 446 fausses alertes.}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 11 : S3 — APPORT HISTORIQUE & BIAIS DE CIRCUIT
+% ==============================================================================
+\begin{frame}[plain]
+\pitheader{3}{S3 \quad·\quad DATA SCIENTIST \quad·\quad 10--15 MIN}{11 / 14}{L'historique 2023--24 monte à 0,189 AP, biais de circuit inclus}
+
+\begin{columns}[T,totalwidth=14.4cm]
+  \begin{column}{7.8cm}
+    \topruleaccent[f1red]{7.7cm}
+    {\fontsize{10.5}{13}\selectfont\bfseries\color{carbon}11 dernières courses de 2026 (\num{12\,475} obs., \texttt{v2})}\par\vspace{6pt}
+    \begin{tikzpicture}[x=1mm,y=1mm]
+      % Scale: 0.22 -> 58mm
+      \foreach \y/\lbl/\w/\val/\sub/\col in {
+        21/{Historique 2023--24 (v2)}/{49.8}/{0,189 AP}/{préc. 18,3 \% $\cdot$ \num{1\,202} fausses alertes}/{trackgreen},
+         5/{2026 seul (8 GP train + 3 val)}/{29.5}/{0,112 AP}/{préc. 12,1 \% $\cdot$ \num{2\,328} fausses alertes}/{f1red}%
+      }{
+        \node[anchor=south west, inner sep=0, font=\fontsize{8.6}{10}\selectfont\bfseries\color{carbon}] at (0,\y+4.4) {\lbl};
+        \fill[surface] (0,\y) rectangle (58,\y+3.8);
+        \fill[\col] (0,\y) rectangle (\w,\y+3.8);
+        \node[anchor=west, inner sep=0, font=\fontsize{8.6}{10}\selectfont\numfont\color{carbon}] at (\w+1.5,\y+1.9) {\val};
+        \node[anchor=north west, inner sep=0, font=\fontsize{7.8}{9.5}\selectfont\color{steel}] at (0,\y-1.2) {\sub};
+      }
+    \end{tikzpicture}\par\vspace{6pt}
+    {\fontsize{8.8}{11.5}\selectfont\color{carbon}Écart mesuré : \textbf{+0,077 AP} (IC 95 \% : [+0,042 ; +0,107])}
+  \end{column}
+  \begin{column}{6.0cm}
+    \cardbox[amber]{5.2cm}{ATTENTION AU BIAIS DE CIRCUIT}{%
+      Sur ces 11 Grands Prix de fin 2026 :
+      \begin{itemize}\setlength{\itemsep}{5pt}
+        \item Le modèle historique a déjà vu \textbf{10 circuits sur 11} en 2023--2024 (seul Madring est neuf).
+        \item Le modèle 2026 seul n'en a vu \textbf{aucun (0/11)}.
+      \end{itemize}\vspace{4pt}
+      {\fontsize{8.5}{11}\selectfont\color{steel}Les gommes renforcent l'écart (+0,077 vs +0,048 en \texttt{v1}), toujours mêlé à l'effet tracé.}%
+    }
+  \end{column}
+\end{columns}
+
+\vfill
+\takeaway{Lucidité scientifique :}{Nous ne prétendons pas que ce gain tient au pur comportement général sans mémorisation des circuits.}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 12 : S3 — CALIBRATION PLATT & TOP-3 CAUSAL
+% ==============================================================================
+\begin{frame}[plain]
+\pitheader{3}{S3 \quad·\quad DATA SCIENTIST \quad·\quad 10--15 MIN}{12 / 14}{Platt corrige la confiance ; le Top-3 atteint 66,4 \% (+11,6 pts)}
+
+\begin{columns}[T,totalwidth=14.4cm]
+  \begin{column}{6.8cm}
+    \topruleaccent[trackgreen]{6.7cm}
+    {\fontsize{10.5}{13}\selectfont\bfseries\color{carbon}Calibration des probabilités (\texttt{v2}, 2026)}\par\vspace{3pt}
+    \begin{tikzpicture}[x=1mm,y=1mm]
+      % Plot 0..0.45 -> scale 60, box 6..50 x 4.5..31.5 height 27mm
+      \draw[hairline, line width=0.6pt] (6,4.5) -- (50,4.5) -- (50,31.5) -- (6,31.5) -- cycle;
+      \draw[steel, dashed, line width=0.7pt] (6,4.5) -- (33,31.5);
+      \node[anchor=south east, font=\fontsize{7}{8.5}\selectfont\color{steel}] at (25,25.5) {Parfait};
+      % Raw bins n>=100: (0.039,0.039), (0.143,0.106), (0.240,0.163), (0.332,0.299) -> x=6+p*60, y=4.5+p*60
+      \draw[f1red, line width=1.4pt] (8.3,6.8) -- (14.6,10.9) -- (20.4,14.3) -- (25.9,22.4);
+      \fill[f1red] (25.9,22.4) circle (1.1pt);
+      \node[anchor=west, font=\fontsize{7.3}{8.5}\selectfont\bfseries\color{f1red}] at (21.5,14.0) {Brut (surconfiant)};
+      % Platt bins n>=100: (0.034,0.042), (0.143,0.123), (0.235,0.221), (0.334,0.403)
+      \draw[trackgreen, line width=1.6pt] (8.0,7.0) -- (14.6,11.9) -- (20.1,17.8) -- (26.0,28.7);
+      \fill[trackgreen] (26.0,28.7) circle (1.2pt);
+      \node[anchor=west, font=\fontsize{7.3}{8.5}\selectfont\bfseries\color{trackgreen}] at (31.2,28.0) {Platt (2025)};
+      \node[anchor=north, font=\fontsize{7}{8}\selectfont\color{steel}] at (28,3.2) {Probabilité prédite $\rightarrow$ Observée ($n \ge 100$)};
+    \end{tikzpicture}\par\vspace{2pt}
+    {\fontsize{8.2}{10.5}\selectfont\color{carbon}Brier 2026 : \textbf{0,0582} (Platt) vs 0,0604 (Âge), gain \textbf{+0,0022}}
+  \end{column}
+  \begin{column}{7.0cm}
+    \topruleaccent[f1red]{6.9cm}
+    {\fontsize{10.5}{13}\selectfont\bfseries\color{carbon}Classement Top-3 causal à chaque instant}\par\vspace{4pt}
+    \begin{tikzpicture}[x=1mm,y=1mm]
+      % Scale: 75% -> 56mm
+      \foreach \y/\lbl/\w/\val/\col in {
+        22/{CatBoost v2 (0 ex-aequo frontière)}/{49.6}/{66,4 \%}/{trackgreen},
+      14.5/{CatBoost v1 (référence 14 var.)}/{47.0}/{63,0 \%}/{steel},
+       7.2/{Âge du relais (453 ex-aequo moyennés)}/{40.9}/{54,8 \%}/{carbon},
+         0/{Âge $\times$ circuit}/{35.4}/{47,4 \%}/{hairline}%
+      }{
+        \node[anchor=south west, inner sep=0, font=\fontsize{8.0}{9.2}\selectfont\bfseries\color{carbon}] at (0,\y+3.3) {\lbl};
+        \fill[surface] (0,\y) rectangle (56,\y+2.9);
+        \fill[\col] (0,\y) rectangle (\w,\y+2.9);
+        \node[anchor=west, inner sep=0, font=\fontsize{8.2}{9.2}\selectfont\numfont\color{carbon}] at (\w+1.4,\y+1.45) {\val};
+      }
+    \end{tikzpicture}\par\vspace{3pt}
+    \begin{itemize}\setlength{\itemsep}{2.5pt}
+      \item \textbf{+11,6 pts} vs âge seul (IC [+6,1 ; +17,8]), censure incluse.
+      \item Replay : \textbf{40,2 \%} des \num{840} arrêts, \textbf{13,5 \%} juste par choix.
+    \end{itemize}
+  \end{column}
+\end{columns}
+
+\vfill
+\takeaway{Synthèse scores :}{Avec \texttt{stints} et \texttt{intervals}, CatBoost passe à +11,6 pts sur l'âge en Top-3 sans ex-æquo.}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 13 : S3 — VERDICT SOUS BUDGET REALISTE
+% ==============================================================================
+\begin{frame}[plain]
+\pitheader{3}{S3 \quad·\quad DATA SCIENTIST \quad·\quad 10--15 MIN}{13 / 14}{Même avec les gommes, l'alerte à budget (15 / GP) échoue}
+
+\begin{columns}[T,totalwidth=14.4cm]
+  \begin{column}{7.5cm}
+    \topruleaccent[f1red]{7.4cm}
+    {\fontsize{10.5}{13}\selectfont\bfseries\color{carbon}Rappel des \num{840} arrêts 2026 selon la règle (\texttt{v2})}\par\vspace{5pt}
+    \begin{tikzpicture}[x=1mm,y=1mm]
+      % Scale: 50% -> 56mm
+      \foreach \y/\lbl/\w/\val/\sub/\col in {
+        32/{Seuil F1 sans budget (référence)}/{39.3}/{35,1 \%}/{(\num{295}/840, \num{2\,238} fausses alertes)}/{steel},
+        16/{Budget moyen $\le$ 15 / GP (non plafonné)}/{7.3}/{6,5 \%}/{(\num{55}/840, préc. 13,9 \%, 16/22 GP > 15)}/{amber},
+         0/{Plafond strict 15 / GP (seuil 0,253)}/{4.9}/{4,4 \%}/{(\num{37}/840, préc. 15,5 \% vs 9,4 \% \texttt{v1})}/{f1red}%
+      }{
+        \node[anchor=south west, inner sep=0, font=\fontsize{8.4}{9.8}\selectfont\bfseries\color{carbon}] at (0,\y+4.4) {\lbl};
+        \fill[surface] (0,\y) rectangle (56,\y+3.8);
+        \fill[\col] (0,\y) rectangle (\w,\y+3.8);
+        \node[anchor=west, inner sep=0, font=\fontsize{8.6}{10}\selectfont\numfont\color{carbon}] at (\w+1.5,\y+1.9) {\val};
+        \node[anchor=north west, inner sep=0, font=\fontsize{7.6}{9.2}\selectfont\color{steel}] at (0,\y-1.2) {\sub};
+      }
+    \end{tikzpicture}
+  \end{column}
+  \begin{column}{6.3cm}
+    \cardbox[f1red]{5.5cm}{LE PLAFOND RESTE STRUCTUREL}{%
+      \begin{itemize}\setlength{\itemsep}{4pt}
+        \item \textbf{Épuisement corrigé :} Melbourne passe des tours 1--3 aux tours 10--33 (\num{7} alertes, \num{2} justes) et la précision monte à \num{15,5 \%}.
+        \item \textbf{Mais rappel bloqué :} sous contrainte de budget, \num{93 \%} à \num{96 \%} des arrêts restent manqués.
+        \item \textbf{Sans plafond :} \num{16/22} courses dépassent 15 alertes (et l'âge seul est infaisable dès 2025).
+      \end{itemize}%
+    }
+  \end{column}
+\end{columns}
+
+\vfill
+\takeaway{Verdict produit :}{L'ajout de données publiques corrige l'absurde, mais prouve que l'alerte binaire autonome reste non viable.}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 14 : CONCLUSION & SUITE CREDIBLE
+% ==============================================================================
+\begin{frame}[plain]
+\pitheader{0}{BILAN TRANSVERSAL \quad·\quad 14--15 MIN}{14 / 14}{Ce que PaceLab prouve -- et pourquoi l'alerte binaire plafonne}
+
+\begin{columns}[T,totalwidth=14.4cm]
+  \begin{column}{6.9cm}
+    \cardbox[trackgreen]{6.1cm}{CE QUI EST PROUVÉ (\texttt{v1} $\rightarrow$ \texttt{v2})}{%
+      \begin{itemize}\setlength{\itemsep}{4pt}
+        \item \textbf{Pipeline causal reproductible :} \num{86} GP, \num{92\,728} obs., \texttt{stints} sans \texttt{lap\_end} et \texttt{intervals} en $O(N \log N)$.
+        \item \textbf{Gain réel au tri :} l'AP passe de \num{0,163} à \num{0,180}, et le Top-3 à \textbf{66,4 \%} (+11,6 pts vs âge).
+        \item \textbf{Verdict sous budget confirmé :} même avec les gommes, le rappel plafonne à \mbox{\num{4,4 \%}}--\mbox{\num{6,5 \%}}.
+      \end{itemize}%
+    }
+  \end{column}
+  \begin{column}{6.9cm}
+    \cardbox[f1red]{6.1cm}{CE QU'IL MANQUE POUR LE MURET}{%
+      \begin{itemize}\setlength{\itemsep}{4pt}
+        \item \textbf{Distance nominale sourcée :} normaliser la progression réelle de chaque Grand Prix.
+        \item \textbf{Simulation de sortie des stands :} intégrer trafic arrière et fenêtres d'\textit{undercut}.
+        \item \textbf{Latences de publication :} valider les délais réels d'OpenF1 avant toute exploitation live.
+      \end{itemize}%
+    }
+  \end{column}
+\end{columns}
+
+\vfill
+\takeaway{Conclusion :}{Oui à un score calibré pour aider un ingénieur à trier la grille ; non à une alarme automatique autonome.}
+\end{frame}
+
+% ==============================================================================
+% ANNEXE A : REFERENCE DATA & V1->V2 BENCHMARKS
+% ==============================================================================
+\begin{frame}[plain]
+\pitheader{0}{ANNEXE TECHNIQUE A \quad·\quad RÉFÉRENCE CHIFFRÉE}{A1 / A2}{Couverture pit\_risk\_v2 et comparatif v1 $\rightarrow$ v2}
+
+\begin{columns}[T,totalwidth=14.4cm]
+  \begin{column}{6.1cm}
+    \topruleaccent[carbon]{6.0cm}
+    {\fontsize{9.5}{12}\selectfont\bfseries\color{carbon}Couverture \texttt{pit\_risk\_v2} (86 courses)}\par\vspace{4pt}
+    {\fontsize{7.6}{10}\selectfont\setlength{\tabcolsep}{4pt}
+    \begin{tabular}{@{}lrrrr@{}}
+      \toprule
+      Saison & GP & Obs. & Positifs & Arrêts \\
+      \midrule
+      2023 & 16 & \num{17\,141} & 7,28 \% & \num{653} \\
+      2024 & 24 & \num{25\,614} & 5,99 \% & \num{785} \\
+      2025 & 24 & \num{25\,264} & 5,94 \% & \num{800} \\
+      2026 & 22 & \num{24\,709} & 6,56 \% & \num{840} \\
+      \midrule
+      \textbf{Total} & \textbf{86} & \textbf{\num{92\,728}} & \textbf{6,37 \%} & \textbf{\num{3\,078}} \\
+      \bottomrule
+    \end{tabular}}\par\vspace{4pt}
+    {\fontsize{7.5}{9.5}\selectfont\color{steel}86/86 GP pour \texttt{stints} \& \texttt{intervals} (\num{2,09} M mesures ; âge médian \num{0,183} s). Gomme \num{99,99 \%}.}
+  \end{column}
+  \begin{column}{7.7cm}
+    \topruleaccent[f1red]{7.6cm}
+    {\fontsize{9.5}{12}\selectfont\bfseries\color{carbon}Comparatif 2026 : \texttt{v1} (14 var.) $\rightarrow$ \texttt{v2} (22 var.)}\par\vspace{4pt}
+    {\fontsize{7.5}{10}\selectfont\setlength{\tabcolsep}{4pt}
+    \begin{tabular}{@{}lrrr@{}}
+      \toprule
+      Indicateur (2026) & \texttt{v1} (14 v.) & \texttt{v2} (22 v.) & Âge seul \\
+      \midrule
+      AP globale & \num{0,1631} & \num{0,1801} & \num{0,0967} \\
+      AP 11 GP tardifs & \num{0,1584} & \num{0,1890} & \num{0,0980} \\
+      F1 (Préc. / Faus.) & \num{17,4 \%} / \num{2\,684} & \num{18,5 \%} / \num{2\,238} & \num{11,0 \%} / \num{3\,980} \\
+      Obj. 30 \% (Arrêts) & \num{28,1 \%} / 75 & \num{31,3 \%} / 121 & -- \\
+      Brier Platt & \num{0,058657} & \num{0,058232} & \num{0,060426} \\
+      \bottomrule
+    \end{tabular}}\par\vspace{4pt}
+    {\fontsize{7.5}{9.5}\selectfont\color{steel}CatBoost \texttt{v2} : 200 arbres, prof. 5, lr 0,03, L2 5. Artefact : \texttt{models/pit\_risk}.}
+  \end{column}
+\end{columns}
+\end{frame}
+
+% ==============================================================================
+% ANNEXE B : CALIBRATION, TOP-3 & BUDGETS (V2)
+% ==============================================================================
+\begin{frame}[plain]
+\pitheader{0}{ANNEXE TECHNIQUE B \quad·\quad RÉFÉRENCE CHIFFRÉE}{A2 / A2}{Calibration Platt, Top-3 causal et budgets (pit\_risk\_v2)}
+
+\begin{columns}[T,totalwidth=14.4cm]
+  \begin{column}{6.5cm}
+    \topruleaccent[trackgreen]{6.4cm}
+    {\fontsize{9.5}{12}\selectfont\bfseries\color{carbon}Platt \& Top-3 causal ($\le 180$ s, ex-aequo moyennés)}\par\vspace{4pt}
+    {\fontsize{7.6}{10}\selectfont\setlength{\tabcolsep}{4pt}
+    \begin{tabular}{@{}lrrr@{}}
+      \toprule
+      Modèle & Brier 2026 & Hit-Rate & Rappel \\
+      \midrule
+      CatBoost \texttt{v2} + Platt & \num{0,058232} & \num{66,37 \%} & \num{40,24 \%} \\
+      CatBoost \texttt{v1} + Platt & \num{0,058657} & \num{62,98 \%} & \num{42,14 \%} \\
+      Âge du relais & \num{0,060426} & \num{54,77 \%} & \num{29,17 \%} \\
+      Âge $\times$ circuit & \num{0,061722} & \num{47,36 \%} & \num{25,83 \%} \\
+      \bottomrule
+    \end{tabular}}\par\vspace{4pt}
+    {\fontsize{7.5}{9.5}\selectfont\color{steel}\texttt{v2} : 0 ex-æquo frontière sur \num{556} checkpoints ; gain +11,60 pts vs âge (IC [6,06 ; 17,84]).}
+  \end{column}
+  \begin{column}{7.3cm}
+    \topruleaccent[f1red]{7.2cm}
+    {\fontsize{9.5}{12}\selectfont\bfseries\color{carbon}Politiques sous budget $\le$ 15 alertes/GP (\texttt{v2})}\par\vspace{4pt}
+    {\fontsize{7.6}{10}\selectfont\setlength{\tabcolsep}{4pt}
+    \begin{tabular}{@{}lrrrr@{}}
+      \toprule
+      Règle (2026) & Seuil & Alertes & Préc. & Rappel \\
+      \midrule
+      Plafond strict \texttt{v2} & \num{0,2529} & \num{238} & \num{15,55 \%} & \num{4,40 \%} \\
+      Moy. non plaf. \texttt{v2} & \num{0,1956} & \num{395} & \num{13,92 \%} & \num{6,55 \%} \\
+      Moy. + cap 15 \texttt{v2} & \num{0,1956} & \num{310} & \num{15,16 \%} & \num{5,60 \%} \\
+      Âge $\times$ circ. moy. & \num{0,1645} & \num{269} & \num{9,34 \%} & \num{2,86 \%} \\
+      \bottomrule
+    \end{tabular}}\par\vspace{4pt}
+    {\fontsize{7.5}{9.5}\selectfont\color{steel}Âge seul infaisable sur 2025 (min 22,25/GP). Source : \texttt{models/pit\_score}.}
+  \end{column}
+\end{columns}
+\end{frame}
+
+\end{document}

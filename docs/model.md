@@ -1,353 +1,270 @@
-# Prédiction en cours de Grand Prix
+# Modélisation du risque d'arrêt dans les deux prochains tours
 
-L'objectif est de prédire le prochain temps au tour **après avoir observé le
-début de la même course**, en conditions ordinaires. Chaque Grand Prix possède
-ses propres modèles ; aucune autre course ne sert à leur entraînement. Ce
-protocole ne mesure pas la qualité des prédictions en début de course.
-Une expérience distincte compare ensuite cette approche à des modèles globaux
-entraînés sur d'autres courses ; elle ne remplace pas encore les exports ONNX.
+Ce document décrit le protocole, les scores, la calibration et les limites du
+modèle de risque d'arrêt (`pit_within_2_laps`, mise à jour du 14 décembre 2026).
+Il prédit la probabilité d'un arrêt **observé** au tour n+1 ou n+2 après la fin
+du tour n ; il ne recommande pas le moment optimal pour s'arrêter.
 
-## Découpage temporel
+### Données et protocole
 
-Pour chaque session, le protocole calcule 80 % du nombre maximal de tours
-observé, arrondi à l'entier inférieur. La coupure commune à tous les pilotes est
-le premier instant de fin de ce tour. Les exemples d'entraînement doivent avoir
-un tour source et un tour cible terminés au plus tard à la coupure. Les exemples
-d'évaluation doivent avoir un tour source terminé à partir de cette coupure.
-Les exemples à cheval sur la coupure ne servent pas à l'entraînement.
+Les six endpoints `laps`, `pit`, `weather`, `race_control`, `stints` et
+`intervals` couvrent **86 courses** : 16 en 2023, 24 en 2024, 24 en 2025 et 22 en
+2026 (`stints` et `intervals` couvrant 86/86 courses incluses).
+Six courses initiales de 2023 sont exclues parce qu'OpenF1 ne renvoie pas de
+labels d'arrêt. Sur 96 508 tours sources, 92 728 ont un label observable.
+Un positif nécessite un arrêt horodaté après la fin du tour source ; un négatif
+nécessite les deux tours suivants consécutifs et terminés. Les horizons
+incomplets sont censurés ; les sources sans temps exploitable sont signalées.
 
-Le nombre maximal de tours est ici connu rétrospectivement : cette coupure est
-un protocole d'évaluation historique, pas encore une règle opérationnelle pour
-une course dont la distance pourrait changer. Elle ne produit pas exactement
-80 % des exemples éligibles : les pilotes n'ont pas tous le même nombre de
-tours et les filtres enlèvent des observations.
+Dans `data/processed/pit_risk_v2/` (22 variables contre 14 en `pit_risk_v1`),
+aux 14 caractéristiques initiales s'ajoutent les variables causales issues de
+`stints` (`feature_compound`, `feature_tyre_age_at_start`,
+`feature_stint_tyre_age`, jointes uniquement sur `lap_start <= lap_number`, sans
+`lap_end`) et de `intervals` (`feature_interval_ahead`, `feature_gap_to_leader`,
+`feature_is_lapped`, `feature_interval_age_seconds`, `feature_interval_delta_1`,
+jointes par *forward-fill* causal à `interval_us <= end_us`). Les identifiants de
+pilote, l'année, la longueur finale de course, `lap_end` et les événements futurs
+ne sont pas des caractéristiques. Il n'y a toujours pas de télémétrie
+complète ni de température interne/usure physique des pneus, ni de table sourcée
+de tours nominaux.
 
-Les mêmes tours éligibles servent à comparer trois prédicteurs :
+- **Entraînement :** 42 755 sources observables de 2023–2024.
+- **Validation :** 25 264 sources de 2025 ; sélection par average precision
+  (résumé de la courbe précision-rappel), puis seuil maximisant F1.
+- **Évaluation :** 24 709 sources de 2026, avec 1 620 positifs (6,56 %).
 
-- **Dernier tour** : le prochain temps est égal au dernier temps observé.
-- **GBT tours et météo** : numéro et temps du tour, et dernière météo connue.
-- **GBT avec télémétrie** : mêmes variables et résumés du tour courant.
+Les baselines sont une probabilité constante et une fréquence d'arrêt lissée
+par tranches de trois tours depuis le dernier arrêt. Huit configurations
+Logistic Regression, HGB et CatBoost sont comparées sur `pit_risk_v2`. CatBoost,
+CatBoost, 200 arbres, profondeur 5, taux 0,03 et régularisation L2 5, est
+sélectionné sur 2025 : average precision **0,1798** (contre `0,1632` en `v1` et
+`0,0937` pour la baseline lissée). Le modèle reste entraîné sur 2023–2024 ; il
+n'est pas réentraîné sur sa validation.
 
-Chaque GBT prédit l'écart de temps par rapport au dernier tour ; les valeurs
-manquantes sont imputées par la médiane des données d'entraînement de la course.
-Les paramètres sont identiques pour les deux GBT : profondeur 3, 40 itérations,
-pas 0,05 et graine 42.
+### Comparatif `pit_risk_v1` (14 var.) → `pit_risk_v2` (22 var.)
 
-La télémétrie comprend vitesse moyenne et maximale, régime moyen, accélérateur
-moyen, part de relevés avec accélérateur à au moins 95 %, part de freinage et
-rapport moyen. Les valeurs d'accélérateur et de frein hors `[0, 100]`, ainsi que
-les zéros de vitesse, régime et rapport, ne participent pas aux statistiques
-correspondantes. Elles restent dans le Parquet détaillé. Le DRS, nul dans les
-relevés disponibles, n'est pas utilisé comme variable.
+| Métrique — évaluation 2026 | `pit_risk_v1` (14 var.) | `pit_risk_v2` (22 var.) | Évolution |
+|---|---:|---:|---|
+| Average Precision globale ↑ | 0,163057 | **0,180059** | `+0,0170` (+10,4 %) |
+| AP sur les 11 dernières courses ↑ | 0,1584 | **0,1890** | `+0,0306` (vs `0,1119` local) |
+| Précision seuil F1 / Fausses alertes | 17,42 % / 2 684 | **18,50 % / 2 238** | `-446` fausses alertes |
+| Objectif 30 % : Préc. / Arrêts détectés | 28,08 % / 75 (8,93 %) | **31,28 % / 121 (14,40 %)** | objectif tenu, +46 arrêts |
+| Brier Platt 2026 ↓ | 0,058657 | **0,058232** | meilleur de `+0,00043` |
+| Hit-Rate Top-3 causal ↑ | 62,98 % (+8,21 pts) | **66,37 % (+11,60 pts)** | `+3,39 pts`, 0 ex-æquo frontière |
+| Budget dur ≤ 15/GP : Préc. / Arrêts | 9,39 % / 31 (3,69 %) | **15,55 % / 37 (4,40 %)** | épuisement précoce résolu |
+| Budget moyen ≤ 15/GP (sans cap) | 14,48 % / 52 (6,19 %) | **13,92 % / 55 (6,55 %)** | toujours insuffisant en alerte |
 
-## Premier essai GBT — 12 décembre 2026
+L'apport des gommes et des écarts devant améliore nettement le classement
+(Top-3, AP, objectif 30 %), mais ne lève pas le verrou des alertes sous budget :
+la part irréductible d'imprévisible (neutralisations après `n`, stratégie écurie,
+pas de simulation de sortie des stands) maintient les alertes automatiques sous
+les 7 % de rappel par événement à budget réaliste.
 
-Sur **21 courses évaluables**, soit **3 637 exemples** de fin de course :
+### Résultats et apport des anciennes saisons (`pit_risk_v2`)
 
-| Prédicteur | MAE (s) | RMSE (s) |
-|---|---:|---:|
-| Dernier tour | **0,572** | **1,096** |
-| GBT tours et météo | 0,650 | 1,356 |
-| GBT avec télémétrie | 0,610 | 1,170 |
+Sur toutes les courses 2026 :
 
-Ce sont des métriques globales pondérées par le nombre d'exemples, et non une
-moyenne simple des scores par course. Les rapports locaux indiquent aussi les
-résultats, la coupure et les effectifs par Grand Prix.
-
-Monaco (session 11299) ne possède aucun exemple **éligible** après la coupure
-avec les filtres actuels : aucun score ni modèle n'est produit pour cette
-course. Parmi les 275 paires dont le tour source se termine à partir de la coupure,
-les motifs comprennent notamment les neutralisations, drapeaux rouges,
-écarts de temps importants et passages aux stands ; ils peuvent se chevaucher.
-Cela ne signifie pas qu'aucune donnée brute de fin de course n'existe.
-
-Sur ce premier essai, la télémétrie améliore le GBT par rapport au GBT sans
-télémétrie, mais aucun des deux ne bat globalement la référence du dernier tour.
-Le protocole a été décidé après examen d'autres résultats : ces scores ne
-constituent pas un test indépendant pour de futurs choix de variables ou de
-paramètres.
-
-## Benchmark de dix modèles — 12 décembre 2026
-
-Lors de cet essai, le [notebook Data Scientist](../notebooks/03_data_scientist.ipynb)
-comparait dix familles sur **Suzuka**, tous pilotes confondus : Ridge, Elastic Net, Huber,
-KNN, SVR, arbre de décision, Random Forest, Extra Trees, Histogram Gradient
-Boosting et CatBoost. Il n'inclut pas de modèle de fondation tabulaire. Chaque
-modèle prédit l'écart de temps par rapport au dernier tour avec les mêmes
-variables, dont les agrégats de télémétrie. Imputation et standardisation
-sont apprises uniquement sur la période d'entraînement.
-
-Le début de Suzuka, jusqu'à la coupure commune du tour 31 (60 %), fournit
-**444 paires** d'entraînement. Les cibles des **201 paires** de validation
-doivent être terminées avant la coupure du tour 42 (80 %). La MAE choisit le
-meilleur des dix, sans examiner la fin de course pour ce choix :
-
-| Validation Suzuka | MAE (s) |
-|---|---:|
-| Référence dernier tour | **0,249** |
-| CatBoost — premier des dix | 0,278 |
-| Histogram Gradient Boosting | 0,421 |
-| SVR | 0,460 |
-| Extra Trees | 0,466 |
-| Huber | 0,529 |
-| Arbre de décision | 0,533 |
-| KNN | 0,570 |
-| Random Forest | 0,646 |
-| Elastic Net | 0,779 |
-| Ridge | 0,806 |
-
-La référence reste donc meilleure que les dix candidats sur cette validation.
-L'essai a néanmoins sélectionné le meilleur **modèle** demandé, CatBoost,
-puis l'a réentraîné indépendamment sur les données antérieures à la coupure
-80 % de chaque course. Il ne transfère pas les données d'une course à l'autre.
-Sur les mêmes exemples de fin de course :
-
-| Test | Exemples | CatBoost MAE / RMSE (s) | Référence MAE / RMSE (s) |
-|---|---:|---:|---:|
-| Suzuka | 209 | 0,495 / 1,068 | 0,513 / 1,161 |
-| Global, 21 courses | 3 637 | **0,550 / 1,052** | 0,572 / 1,096 |
-
-Monaco reste non évaluable avec les filtres actuels. Ces résultats sont
-exploratoires : les fins de course et leurs résultats de référence/GBT ont déjà
-été consultés lors d'essais précédents, avant la décision de comparer ces
-candidats. CatBoost obtient une MAE inférieure à la référence sur 19 des
-21 courses évaluables ; cela ne garantit pas qu'il sera meilleur à l'avenir.
-Les hyperparamètres ne sont pas optimisés et aucune
-estimation d'incertitude n'a été calculée. Les modèles et leur rapport sont
-enregistrés localement sous `models/notebook_benchmark/`, sans écraser les
-résultats précédents.
-
-## Recherche chronologique et export ONNX
-
-Le notebook compare désormais les dix modèles sur trois fenêtres successives
-de Suzuka : 35–50 %, 50–65 % et 65–80 % de la course, avec un entraînement
-croissant et une coupure commune aux pilotes. Les cibles d'entraînement et
-de validation doivent être terminées avant leur coupure respective. Toutes
-les comparaisons utilisent les mêmes exemples ; les médianes et la
-standardisation sont apprises sur chaque entraînement.
-
-Dans cet essai précédent, une recherche bornée comparait 25 variantes CatBoost : trois groupes de
-variables, huit combinaisons de profondeur, taux et régularisation, ainsi
-que l'ancien modèle à 15 variables. CatBoost est choisi a priori pour son
-export ONNX : les neuf autres familles restent comparées, mais ne sont pas
-optimisées ni sélectionnées pour l'export. Le meilleur candidat de validation
-utilise le numéro de tour et le dernier temps, sans météo ni télémétrie.
-
-| Validation Suzuka — 283 exemples | MAE |
-|---|---:|
-| CatBoost sélectionné | **0,334 s** |
-| Référence dernier tour | 0,339 s |
-| Ancien CatBoost avec télémétrie | 0,375 s |
-
-Après réentraînement séparé pour chaque course :
-
-| Test | Exemples | CatBoost MAE / RMSE | Référence MAE / RMSE |
-|---|---:|---:|---:|
-| Suzuka | 209 | 0,502 / 1,139 s | 0,513 / 1,161 s |
-| Global, 21 courses | 3 637 | 0,571 / 1,090 s | 0,572 / 1,096 s |
-
-Le gain global est très faible ; le nouveau modèle bat la référence sur
-15 courses sur 21, et fait moins bien globalement que l'ancien CatBoost dans
-l'essai ci-dessus. Ce score de test n'a pas servi à choisir la configuration.
-Toutes ces fins de course ayant déjà été examinées, il ne s'agit pas d'une
-évaluation indépendante vierge. Aucune incertitude ni garantie de gain futur
-n'est établie.
-
-Chaque exécution crée un dossier local sous `models/notebook_benchmark/` :
-
-- `predictions.v1.parquet` contient les identifiants, temps source estimé,
-  prédiction et référence pour les seuls exemples de test éligibles.
-- `evaluation.v1.parquet` contient séparément les temps observés futurs.
-- `session_<clé>.onnx` est le modèle de la course : le graphe effectue
-  imputation, standardisation, prédiction du delta et addition du dernier tour.
-- `manifest.v1.json` décrit les entrées, sorties, coupures et métriques.
-
-Les modèles ONNX de cet essai ont été comparés aux calculs Python sur les exemples de test
-et des valeurs manquantes : erreur maximale inférieure à 0,000005 s. Un
-chargement et deux inférences ont aussi été vérifiés avec ONNX Runtime depuis
-Rust sur macOS ARM64 ; le front Rune et les autres plateformes ne sont pas
-encore intégrés ni validés.
-
-## Historique récent, pilotes et arrêts
-
-L'expérience suivante conserve les trois fenêtres de validation de Suzuka
-et l'entraînement séparé par course. Elle compare 65 configurations CatBoost :
-les trois groupes historiques, cinq groupes combinant les nouvelles variables
-et huit jeux d'hyperparamètres, ainsi que l'ancien CatBoost. La configuration
-est choisie uniquement sur la MAE de validation, puis comparée sur les mêmes
-observations de test à la référence et à deux configurations historiques.
-Multiplier les essais sur Suzuka augmente le risque de surajustement à cette
-validation ; toutes les fins de course ont également déjà été examinées.
-
-Les variables calculées avant tout filtrage d'éligibilité sont :
-
-- les écarts `T[n-1] - T[n]` et `T[n-2] - T[n]`, où `n` est le tour source,
-  pour le même pilote, uniquement si les numéros de tour sont consécutifs et
-  leurs fins sont chronologiquement ordonnées ; une valeur indisponible reste
-  manquante ;
-- les 100 indicateurs binaires `feature_driver_0` à `feature_driver_99` :
-  un seul vaut 1 pour le numéro du pilote, sans supposer un ordre entre eux ;
-- les tours écoulés depuis le dernier arrêt de ce pilote dont l'horodatage est
-  au plus tard la fin du tour source et dont le numéro de tour a été atteint,
-  ainsi qu'un indicateur précisant si un arrêt a été observé. Sans arrêt
-  observé, le compteur vaut le numéro du tour source moins un. Si la fin du
-  tour est manquante, les deux variables sont manquantes.
-
-Ce compteur **n'est pas l'âge réel ni l'usure des pneus** : un arrêt peut ne
-pas changer les pneus, un changement peut survenir sans arrêt et le train peut
-être déjà utilisé. L'heure de publication des événements d'arrêt n'est pas
-connue ; l'horodatage de l'événement seul ne prouve pas sa disponibilité
-effective en direct. Les valeurs manquantes sont imputées sur les seules
-données d'entraînement de chaque fenêtre ou course.
-
-Le manifeste énumère les variables effectivement retenues dans l'ordre d'entrée
-ONNX et documente les définitions ci-dessus pour une future intégration Rust.
-Le fichier `evaluation.v1.parquet` contient les prédictions des deux modèles
-historiques en plus des cibles ; il est réservé à l'évaluation, pas au replay.
-Le front ne calcule pas encore ces variables et ne charge pas ces modèles.
-
-### Résultats exploratoires
-
-Sur les **283 exemples de validation** de Suzuka, les meilleures MAE par groupe
-sont de 0,3159 s pour l'historique récent seul, 0,3196 s avec l'identité du
-pilote, 0,3224 s avec les arrêts, et 0,3215 s avec pilote et arrêts. Le
-meilleur groupe historique sans ces variables atteint 0,3338 s et la référence
-dernier tour 0,3394 s. Ces comparaisons portent sur une seule course et
-n'établissent pas que les variables de pilote ou d'arrêt sont inutiles ailleurs.
-
-La validation sélectionne un CatBoost utilisant le numéro du tour, le dernier
-temps et les deux écarts de temps précédents : 200 arbres, profondeur 3, taux
-0,03 et régularisation L2 10. Les identifiants de pilote, les arrêts, la météo
-et la télémétrie ne sont pas retenus par ce candidat.
-
-| Test — 21 courses, 3 637 exemples | MAE | RMSE |
-|---|---:|---:|
-| CatBoost avec historique récent | **0,5246 s** | **1,0353 s** |
-| Référence dernier tour | 0,5716 s | 1,0959 s |
-| Sélection précédente, deux variables | 0,5705 s | 1,0904 s |
-| Ancien CatBoost avec télémétrie | 0,5497 s | 1,0511 s |
-
-La MAE globale est inférieure de 0,0470 s, soit environ 8,2 %, à celle de la
-référence. Le nouveau modèle obtient une meilleure MAE sur 20 des 21 courses
-évaluables ; à São Paulo, sa MAE est de 1,3680 s contre 1,1144 s pour la
-référence. Monaco reste non évaluable avec les filtres actuels.
-
-Les 21 modèles ONNX ont été comparés à Python sur tous les exemples de test
-et des entrées avec valeurs manquantes : écart maximal inférieur à 0,000004 s.
-La sélection précédente a aussi été reproduite exactement sur les 3 637 mêmes
-exemples. Aucun de ces résultats ne constitue une évaluation indépendante :
-une nouvelle course jamais examinée reste nécessaire pour estimer le gain futur.
-Les résultats de cet essai sont conservés localement dans
-`models/notebook_benchmark/20261212T155239Z-6cdd7f6c/`.
-
-## Expérience multi-courses
-
-Le notebook Data Engineer construit séparément `supervised_causal_v4` avec
-PySpark à partir de tous les tours préparés, y compris les derniers tours
-sans cible suivante. Les variables comprennent les écarts de temps récents,
-les tours depuis le dernier arrêt observé, l'écart au meilleur tour utilisable
-depuis cet arrêt, la médiane des variations de rythme des autres pilotes sur
-les deux dernières minutes et des différences de télémétrie entre deux tours.
-L'historique des temps exclut les tours d'entrée/sortie connus et ceux
-recouvrant une neutralisation ou un drapeau rouge ; il est réinitialisé après
-un arrêt observé.
-Ces règles n'identifient pas tous les changements de pneus ou les incidents.
-
-L'écart depuis le dernier passage **d'un autre pilote sur la ligne au même
-numéro de tour** est uniquement un proxy de passage. Il ne prouve ni la
-présence ni l'identité de la voiture immédiatement devant : dépassements,
-arrêts et retardataires ne sont pas reconstruits. Les groupes correspondant
-au seuil de 1,5 s ne doivent pas être appelés « trafic » et « air libre ».
-
-La nouvelle expérience fixe quatre groupes de variables et les paramètres
-CatBoost avant comparaison ; elle ne lance pas une nouvelle grille
-d'hyperparamètres. Elle utilise les fenêtres 40–60 % et 60–80 % de onze
-courses de développement pour choisir le groupe, puis évalue les onze autres.
-Les onze dernières avaient déjà été examinées : cette séparation n'en fait
-pas un jeu de test indépendant. Les coupures calculées à partir de la distance
-observée demeurent rétrospectives.
-
-Les quatre références sont la persistance, la médiane des trois derniers tours
-utilisables, une EWMA des quatre derniers et une régression Huber sur les
-variations récentes. La médiane revient à la persistance si trois tours
-utilisables ne sont pas disponibles ; l'EWMA utilise les tours disponibles.
-Le modèle par course et les modèles globaux utilisent le même groupe de
-variables et les mêmes tours d'évaluation. Un modèle global est figé après
-les onze courses de développement ; le modèle global chronologique est
-entraîné sur toutes les courses terminées avant la course évaluée. La comparaison
-leave-one-race-out exclut la course évaluée, mais utilise aussi des courses
-ultérieures : elle est exploratoire et ne représente pas un déploiement.
-
-Le filtre à la fin du tour source est séparé du filtrage de la cible. Pour
-scorer, il faut toutefois que la cible et son horodatage soient observables.
-Trois populations sont comparées : toutes les cibles observables, celles hors
-arrêt et drapeau rouge sur la cible, et les tours propres historiques. Les
-scores sur tours propres ne décrivent pas la performance sur tous les tours.
-
-Le rapport sauvegarde MAE, RMSE, P90 et P95, ainsi que des comparaisons par
-course, un bootstrap apparié de 5 000 tirages de courses pour la MAE et les
-gains, et un test de Wilcoxon. Ces calculs restent exploratoires : faible nombre de courses,
-sélections antérieures et comparaisons multiples limitent leur interprétation.
-Une autocorrélation négative des différences, même observée, ne prouve pas à
-elle seule un mécanisme de retour à la moyenne : les différences successives
-partagent le même temps au tour. Les corrélations partielles télémétriques
-contrôlent linéairement le temps courant et ne prouvent pas non plus une cause.
-
-Les données publiques ne donnent pas l'heure de publication effective des
-mesures ; même les variables calculées à partir des horodatages passés ne sont
-donc pas validées pour un usage en direct. Les modèles de cette expérience ne
-sont pas encore exportés en ONNX ni intégrés au front.
-
-### Résultats exploratoires de la phase 1
-
-Sur les 3 440 tours propres de validation des onze courses de développement,
-le groupe des huit variables relatives obtient une MAE de 0,4851 s ; le groupe
-local sans passages, peloton ni télémétrie atteint 0,4865 s. L'écart entre les
-deux meilleurs groupes est inférieur à 1 ms : il ne démontre pas à lui seul un
-apport robuste de chacune de ces variables.
-
-Sur les onze courses d'évaluation, les mêmes observations servent à tous les
-modèles :
-
-| Population | Exemples | Persistance MAE | CatBoost par course MAE | CatBoost global figé MAE |
+| Prédicteur | Average precision ↑ | Brier ↓ | Précision des alertes | Rappel des sources positives |
 |---|---:|---:|---:|---:|
-| Tours propres | 3 559 | 0,4628 s | 0,4363 s | **0,4167 s** |
-| Cibles hors arrêt et drapeau rouge | 3 687 | 0,6022 s | 0,5776 s | **0,5568 s** |
-| Toutes les cibles observables | 3 947 | **1,3117 s** | 1,3226 s | 1,3308 s |
+| Probabilité constante | 0,0656 | 0,06127 | 6,56 % | 100 % |
+| Fréquence lissée | 0,0967 | 0,06043 | 10,96 % | 30,25 % |
+| CatBoost historique (`v2`) | **0,1801** | **0,05881** | **18,50 %** | **31,36 %** |
 
-Sur les tours propres, la médiane trois tours atteint 0,4538 s, l'EWMA
-0,5842 s et Huber local 0,5038 s. Le gain de la médiane sur la persistance est
-de 0,0091 s, avec un intervalle bootstrap 95 % de **−0,0066 à +0,0246 s** :
-cet essai n'établit pas un gain stable. Le CatBoost global chronologique
-atteint 0,4155 s, le LORO exploratoire 0,4163 s.
+Chaque seuil est fixé sur 2025, pas sur 2026. Le seuil CatBoost est 0,1863 :
+2 746 alertes, dont **2 238 fausses alertes**. Il détecte au moins une fois
+295 des 840 arrêts distincts disposant d'un exemple positif observable,
+soit 35,12 %. Les 867 enregistrements bruts d'arrêt 2026 ne disposent pas tous
+d'une fenêtre source exploitable ; ce rappel ne concerne pas tous ces arrêts.
+La baseline constante alerte partout à son seuil F1 et n'est pas un système
+d'alerte utilisable.
 
-Sur les tours propres, le gain moyen pondéré du CatBoost global figé sur la
-persistance est de 0,0462 s ; son intervalle bootstrap 95 % est de 0,0334 à
-0,0590 s. Par rapport au CatBoost par course, le gain est de 0,0196 s,
-intervalle 0,0056 à 0,0329 s ; le Wilcoxon apparié donne `p = 0,067` sur
-11 courses. Ces résultats ne sont pas un test indépendant et ne justifient
-pas de remplacer automatiquement le modèle exporté.
+Pour mesurer l'apport historique sur les mêmes onze dernières courses 2026,
+un second CatBoost de même configuration apprend sur les huit premières
+courses 2026 et règle son seuil sur les trois suivantes :
 
-Sur les tours propres avant 80 % des onze courses de développement, la
-corrélation entre variations successives va de −0,322 à +0,099, avec six
-valeurs négatives : cela ne confirme pas à lui seul l'hypothèse avancée sur le
-retour à la moyenne. Les résultats détaillés par groupe, course, quantile et
-variable télémétrique sont conservés dans
-`models/causal_experiment/20261212T161654Z-b734c248/`.
+| Modèle — mêmes 12 475 sources | Average precision ↑ | Brier ↓ | Précision des alertes | Fausses alertes |
+|---|---:|---:|---:|---:|
+| Historique 2023–2024 (`v2`) | **0,1890** | **0,05916** | **18,34 %** | **1 202** |
+| Début de 2026 uniquement (`v2`) | 0,1119 | 0,06820 | 12,05 % | 2 328 |
 
-## Limites et reproduction
+L'écart d'average precision est de **+0,0771** ; l'intervalle bootstrap 95 %,
+avec 500 rééchantillonnages de courses et graine 42, est `[0,0416 ; 0,1070]`.
+Cela soutient l'intérêt de l'historique **dans cette comparaison**, pas une
+garantie de transfert aux prochaines saisons.
 
-L'éligibilité exclut rétrospectivement certains arrêts et événements de course,
-y compris sur le tour cible : les scores sont donc conditionnels aux tours
-retenus. Cette sélection ne doit pas être présentée comme une information
-connue à l'avance par un replay. L'heure de publication réelle des données
-OpenF1 et la latence de calcul ne sont pas validées. Les bornes de tour sont
-calculées à partir des horodatages et durées disponibles, susceptibles de
-présenter des décalages.
+### Usage retenu : score de surveillance post-course
 
-Le Parquet détaillé de télémétrie sert à explorer les signaux et à recalculer
-d'autres résumés sans retéléchargement. Les modèles et rapports restent locaux,
-ignorés par Git. Pour reproduire la préparation et la modélisation, exécuter
-les notebooks Data Engineer puis Data Scientist comme indiqué dans le
-[README](../README.md#ouvrir-les-notebooks). Les nouvelles sorties ont des
-chemins distincts et ne remplacent pas les résultats existants.
+L'axe « risque d'arrêt » est désormais présenté comme un **classement des
+voitures à surveiller**, pas une alerte automatique. Il peut intéresser un
+analyste ou la surveillance d'adversaires ; il ne prédit pas une menace
+d'undercut démontrée, faute d'écarts aux rivaux et de simulation de sortie des
+stands. La cible reste un arrêt observé dans les deux prochains tours de
+chaque pilote. Aucun changement d'horizon ni nouvel algorithme d'arbre.
+
+#### Calibration Platt apprise sur 2025
+
+Une régression logistique transforme le logit des probabilités du CatBoost
+figé, avec `C=1`, graine 42 et écrêtage numérique à `[1e-6, 1−1e-6]`.
+Elle apprend uniquement sur les 25 264 labels observables de 2025. Il n'y a
+pas de choix Platt/isotonic selon les résultats 2026. Les scores de calibration
+sur 2025 sont en échantillon et ne prouvent pas la généralisation.
+
+| Score — 2026 observable | AP ↑ | Brier ↓ | Log-loss ↓ | ECE, 10 intervalles ↓ |
+|---|---:|---:|---:|---:|
+| CatBoost brut (`v2`) | 0,18006 | 0,058810 | 0,225726 | 0,013134 |
+| CatBoost + Platt (`v2`) | 0,18006 | **0,058232** | **0,224740** | 0,010506 |
+| Baseline âge d'arrêt | 0,09674 | 0,060426 | 0,235157 | **0,000476** |
+| Baseline circuit × âge | 0,09340 | 0,061722 | 0,248605 | 0,020868 |
+
+Le Brier calibré est meilleur que la baseline âge dans cet essai. Le gain
+`Brier baseline − Brier Platt` vaut **0,002194**, intervalle bootstrap apparié 95 %
+par course `[0,000407 ; 0,003676]` (500 tirages, graine 42 ; pente Platt `1,0127`,
+ordonnée `-0,2357`). Le gain par rapport au score brut vaut `0,000577`, mais son
+intervalle `[-0,000158 ; 0,001205]` contient zéro. L'ECE dépend de l'agrégation
+en intervalles ; la baseline âge reste meilleure sur cette métrique. La
+transformation conserve l'AP et ne répare pas la faible précision d'alerte.
+
+#### Top-3 en replay causal en event time
+
+Le checkpoint commun d'un tour est sa première fin de tour source valide
+observée. Le classement prend la dernière source de chaque pilote **déjà
+terminée**, âgée d'au plus 180 secondes. Il ne mélange pas toutes les fins de
+tour futures des autres voitures. Les sources censurées restent candidates ;
+un positif dont l'arrêt est déjà passé au checkpoint devient inconnu pour
+cette évaluation et ne reçoit aucun crédit. Ces inconnus sont comptés.
+
+| Classement — 2026 | Hit-Rate moyenné sur checkpoints avec positif observable | Arrêts détectés / 840 (replay illustratif) | Hits moyens / sélections |
+|---|---:|---:|---:|
+| CatBoost historique (`v2`) | **66,37 %** | **338 (40,24 %)** | **13,54 %** |
+| Baseline âge | 54,77 % | 245 (29,17 %) | 10,79 % |
+| Baseline circuit × âge | 47,36 % | 217 (25,83 %) | 9,21 % |
+
+Le Hit-Rate et les hits par sélection sont **moyennés exactement** sur les
+choix uniformes parmi les voitures ex-æquo à la frontière du Top-3, sans
+simulation aléatoire. Les ex-æquo affectent 453/556 checkpoints positifs pour la
+baseline âge, contre **0/556** pour CatBoost `v2`. Le replay illustratif garde
+un ordre stable par numéro ; les identités sélectionnées et son rappel
+événementiel ne sont pas moyennés.
+
+Sur 1 331 checkpoints, **556** contiennent au moins un positif encore futur
+et observable dans le pool ; le Hit-Rate est conditionné à ces 556 cas.
+Il ne signifie pas « 66 % de tous les arrêts prédits » ni « 66 % de précision ».
+Les pools voient 835 des 840 événements observables. Le modèle produit
+96 sélections inconnues dans le replay illustratif. Le gain conditionnel
+moyenné face à la baseline âge atteint **+11,60 points**, intervalle bootstrap
+apparié par course `[6,06 ; 17,84]` points (contre `+8,21` en `v1`).
+Un Top-3 est une liste affichée à chaque checkpoint, pas trois notifications.
+
+#### Budget dur : le modèle reste loin d'une alarme utilisable
+
+Le replay autorise **au plus 15 alertes par course et une par pilote/segment
+d'arrêts déjà observés**. Ce segment est un proxy, pas un relais physique.
+Les alertes sont prises dans l'ordre des timestamps disponibles ; pas de
+sélection a posteriori des 15 meilleures probabilités de toute la course.
+Le seuil maximise le rappel événementiel sur une grille de 31 quantiles
+2025, puis reste fixe sur 2026. Une sélection censurée consomme son budget.
+
+| Prédicteur — 2026 | Alertes | Fausses | Inconnues | Précision sur alertes observables | Arrêts détectés / 840 |
+|---|---:|---:|---:|---:|---:|
+| CatBoost (`v2`, seuil `0,252926`) | 238 | 201 | 0 | **15,55 %** | 37 (4,40 %) |
+| Baseline âge (`0,134330`) | 326 | 274 | 13 | 12,46 % | 39 (4,64 %) |
+| Baseline circuit × âge (`0,093126`) | 315 | 266 | 1 | 15,29 % | **48 (5,71 %)** |
+
+Avec les gommes et les écarts, le seuil de budget dur sélectionné sur 2025
+monte de `0,036608` à **0,252926** : à Melbourne, CatBoost `v2` n'épuise plus
+ses 15 alertes aux tours 1–3 (`7` alertes sur les tours 10–33, 2 vraies), et à
+Monaco il déclenche aux tours 22–33 (mais 0/15 observable). La précision sur
+alertes observables grimpe de `9,39 %` à **`15,55 %`**, mais le rappel reste
+à `37/840` (`4,40 %`), confirmant l'échec d'une alarme binaire sous budget.
+
+#### Vérification bornée : seuil à budget moyen (≤ 15 alertes/course sur 2025)
+
+En choisissant sur 2025 sans coupe-circuit le plus petit seuil donnant au plus
+15 alertes dédupliquées par course en moyenne ($\le 360$ alertes sur 24 courses) :
+
+- **Seuil sélectionné sur 2025 :** **0,195590** pour CatBoost `v2` brut
+  (calibré Platt : `0,158726` ; 360 alertes exactes sur 2025, de 0 à 27 par
+  course, 14/24 > 15, précision `15,77 %`, `56/800 = 7,00 %`) et **0,164466**
+  pour la baseline `circuit × âge`. La baseline âge seule reste **infaisable**
+  (min `534 / 24 = 22,25`/course).
+
+| Politique à budget moyen — 2026 (`v2`) | Plafond inférence | Alertes (moy./course, min–max) | Inconnues | Précision observable | Arrêts détectés / 840 |
+|---|---|---:|---:|---:|---:|
+| CatBoost (`0,195590`) | Aucun | 395 (17,95 ; 1–25, 16/22 > 15) | 0 | 13,92 % | **55 (6,55 %)** |
+| CatBoost (`0,195590`) | ≤ 15/course | 310 (14,09 ; 1–15, 0 course à 0) | 0 | **15,16 %** | 47 (5,60 %) |
+| Baseline circuit × âge (`0,164466`) | Aucun | 269 (12,23 ; 0–44, 10 courses à 0) | 12 | 9,34 % | 24 (2,86 %) |
+| Baseline circuit × âge (`0,164466`) | ≤ 15/course | 162 (7,36 ; 0–15, 10 courses à 0) | 4 | 12,66 % | 20 (2,38 %) |
+
+Sans plafond, 17/22 courses 2026 dépassent 15 alertes, ~85 % des alertes sont
+fausses et ~93 % des arrêts restent manqués. L'échec des alertes automatiques
+sous contrainte de budget persiste donc en `pit_risk_v2`.
+
+#### Régimes, abandons possibles et biais de circuit
+
+| État reconnu à l'arrêt — seuil F1 (`v2`) | Événements | Détectés | Manqués |
+|---|---:|---:|---:|
+| Pas de neutralisation reconnue | 600 | 214 | 386 |
+| SC/VSC apparue après la source | 178 | 66 | 112 |
+| SC/VSC déjà connue à la source | 47 | 14 | 33 |
+| Drapeau rouge | 15 | 1 | 14 |
+
+Les 112 manqués avec SC/VSC nouvelle représentent **20,6 % des 545 manqués**.
+Trois arrêts observables restent sans tour suivant enregistré. Sur les 11
+courses tardives 2026, l'historique a vu **10/11 circuits** (sauf Madring) contre
+**0/11** pour 2026 seul.
+
+#### Livrables et suite crédible
+
+Les sorties sont versionnées dans `models/pit_score/` (`pit_risk_v1` et
+`pit_risk_v2` conservés côte à côte). L'ajout causal de `stints` et `intervals`
+a validé le gain attendu en discrimination et Top-3 tout en montrant le plafond
+physique du problème. Il manque toujours une table sourcée de tours nominaux,
+une simulation d'undercut/trafic à la sortie des stands et la validation des
+latences de publication OpenF1.
+
+### Diagnostic du compromis précision / rappel (`pit_risk_v2`)
+
+| Règle choisie sur 2025 | Seuil | Précision 2025 | Précision 2026 | Alertes 2026 | Fausses alertes 2026 | Arrêts détectés / 840 |
+|---|---:|---:|---:|---:|---:|---:|
+| F1 initial | 0,186317 | 20,95 % | 18,50 % | 2 746 | 2 238 | 295 (35,12 %) |
+| Objectif 20 % | 0,178477 | 20,00 % | 17,99 % | 3 002 | 2 462 | 308 (36,67 %) |
+| Objectif 30 % | 0,292763 | 30,03 % | **31,28 %** | 537 | 369 | **121 (14,40 %)** |
+| Objectif 50 % | Aucun | Irréalisable ($\ge 100$, max 37,29 %) | Non évalué | — | — | — |
+
+Au seuil F1 (`0,1863`), le diagnostic par contexte et par gomme montre :
+
+- **Gommes (`compound_context`) :** `MEDIUM` **142/337 (42,14 %)**, `SOFT`
+  **115/283 (40,64 %)**, contre **38/194 (19,59 %)** en `HARD` et **0/26** en
+  `INTERMEDIATE`.
+- **Rang et neutralisation :** premier arrêt **232/426 (54,46 %)** contre
+  **63/414 (15,22 %)** aux arrêts suivants ; fenêtre non neutralisée
+  **277/740 (37,43 %)** contre **18/100 (18,00 %)** sous neutralisation ;
+  0/5 sous pluie.
+- **Fausses alertes (`2 238`) :** Monaco (`292`, `7,01 %`), Baku (`245`,
+  `13,43 %`) et Montréal (`192`, `11,52 %`) concentrent les erreurs ; côté
+  timing, `n+3–n+4` (`411`, `18,36 %`) et `n+5` (`188`, `8,40 %`) totalisent
+  **26,76 %**, `n+6+` **60,63 %** (`1 357`), aucun arrêt futur **10,81 %** (`242`)
+  et même tour / précédent **1,79 %** (`40`).
+
+**Décision :** confirmer l'usage en **score de surveillance / tri Top-3** et ne
+pas déployer d'alerte binaire automatique.
+
+### Limites générales
+
+Le modèle classe mieux les situations à risque que les baselines dans cet
+essai, mais sa précision d'alerte est faible. Son Brier global est légèrement
+moins bon que celui de la fréquence lissée : les probabilités ne sont pas
+revendiquées comme calibrées. Le seuil F1 n'est pas un compromis métier validé.
+Un outil de stratégie opérationnel n'est donc pas démontré.
+
+2026 avait déjà été explorée dans le projet ; les résultats restent
+exploratoires. Les heures de publication OpenF1 et la complétude de l'endpoint
+`pit` ne sont pas vérifiées indépendamment. Les états de course sont ceux
+reconnus par les messages publics, pas une vérité terrain exhaustive.
+Deux sources positives peuvent décrire le même arrêt ; les scores par source
+et le rappel par événement sont donc rapportés séparément.
+
+Les Parquet, scores par course, validation, probabilités, manifeste et pipeline
+Python locale sont versionnés sous `models/pit_risk/`. Le pickle ne doit être
+chargé que depuis une source fiable ; aucun déploiement live n'est
+produit pour cette cible.

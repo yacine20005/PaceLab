@@ -10,4 +10,10 @@ __pycache__/
 data/raw/
 data/processed/
 models/
-desktop/target/
+report/*.aux
+report/*.log
+report/*.nav
+report/*.out
+report/*.snm
+report/*.toc
+report/*.xdv

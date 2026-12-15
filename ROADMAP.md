@@ -1,107 +1,85 @@
-# Feuille de route — Pitwall F1 2026
+# Feuille de route — PaceLab (Risque d'arrêt F1 2023–2026)
 
-Suivi à maintenir au fil du projet. Les dates sont indicatives ; l'échéance
-annoncée est le **16 décembre 2026**. Une case n'est cochée que lorsque le
-résultat correspondant a été vérifié.
+Suivi maintenu au fil du projet. Échéance annoncée : **16 décembre 2026**. Une
+case n'est cochée que lorsque le résultat correspondant a été vérifié.
 
-## 1. Cadrage et données
+## 1. Cadrage et données (2023–2026)
 
-- [x] Définir les questions métier, la source OpenF1 et le périmètre 2026.
-- [x] Identifier les trois rôles et les limites méthodologiques dans le
-  [cadrage](README.md).
-- [ ] Vérifier la disponibilité et la qualité des données de plusieurs courses
-  2026 pour tous les endpoints nécessaires, notamment la télémétrie ; documenter
-  les manques. L'[inventaire](docs/coverage.md) couvre 22 courses ; la
-  télémétrie brute a fait l'objet de contrôles minimaux, mais sa qualité détaillée
-  reste à étudier.
-- [x] Mettre en place et tester une première ingestion OpenF1 ciblée.
-- [x] Télécharger un échantillon limité de Suzuka 2026 et vérifier les réponses
-  principales ; les volumes et limites sont précisés dans le [README](README.md).
-- [x] Sélectionner les 22 courses préparées et définir une coupure
-  chronologique à l'intérieur de chaque course.
-- [ ] Télécharger et conserver séparément les données brutes nécessaires ;
-  documenter provenance, date et paramètres d'extraction.
+- [x] Définir la question métier (« arrêt observé dans les deux prochains
+  tours »), la source OpenF1 et le rôle des trois profils dans [README.md](README.md).
+- [x] Mettre en place l'ingestion atomique OpenF1 avec verrou de débit et
+  métadonnées UTC/SHA-256 dans [01_data_engineer.ipynb](notebooks/01_data_engineer.ipynb).
+- [x] Collecter les endpoints `laps`, `pit`, `weather`, `race_control`, `stints`
+  et `intervals` sur 86 courses principales 2023–2026 (couverture 86/86 sur les
+  six endpoints) et exclure explicitement 6 courses initiales 2023 sans labels
+  `pit` + 1 course annulée ([docs/coverage.md](docs/coverage.md)).
+- [x] Documenter les limites persistantes des données publiques (absence d'usure
+  physique/température interne de pneu, absence d'horodatage de publication pour
+  `stints`, absence de simulation complète d'undercut/distance nominale et de
+  latence live vérifiée).
 
-**Résultat attendu :** un jeu brut reproductible et des courses sélectionnées.
+## 2. Data engineering PySpark et analyse descriptive
 
-## 2. Data engineering et analyse
+- [x] Préparer un environnement Python 3.11, Java 17 et PySpark 3.5.7
+  reproductible avec `uv`.
+- [x] Construire avec PySpark `data/processed/pit_risk_v2/` (96 508 sources,
+  92 728 labels observables, 22 variables causales avec gomme/âge pneu sans
+  `lap_end` et forward-fill `intervals` en *event time*) sans filtre
+  rétrospectif « tours propres », en conservant `pit_risk_v1/` pour
+  comparaison.
+- [x] Fiabiliser le parseur `race_conditions` (distinction
+  `RED FLAG - RACE SUSPENDED` / `Flag/RED` vs notes `RED FLAG INFRINGEMENT` à
+  Monaco) et valider 17 tests unitaires + contrôles causaux Spark (incluant
+  `parse_interval_value`, `stints` et `intervals`).
+- [x] Réconcilier les 867 arrêts bruts 2026 avec les 840 événements
+  observables et documenter les 3 arrêts sans tour suivant (sans les déclarer
+  DNF confirmés).
+- [x] Explorer couverture, censure, prévalence par saison/circuit/gomme
+  (`SOFT`/`MEDIUM`/`HARD`) et distribution de `feature_interval_ahead` dans
+  [02_data_analyst.ipynb](notebooks/02_data_analyst.ipynb), sans confondre
+  association et causalité.
 
-- [x] Préparer un environnement Java et PySpark compatibles et documenter
-  l'installation locale.
-- [x] Créer un premier pipeline PySpark qui valide les données brutes,
-  signale des problèmes de qualité et produit des tours en Parquet.
-- [x] Associer tours, relais et dernière météo connue à la fin du tour, en
-  documentant les limites temporelles des données de relais.
-- [ ] Ajouter le contexte des arrêts et événements de course, puis valider les
-  conditions d'utilisation des données de relais en prédiction.
-- [x] Mesurer les données manquantes et les exclusions et explorer leur impact
-  dans le [notebook Data Analyst](notebooks/02_data_analyst.ipynb).
-- [x] Explorer les rythmes selon les relais, gommes et circuits avec des
-  visualisations descriptives, sans conclure à une causalité.
-- [x] Créer et exécuter des notebooks Data Engineer et Data Analyst, centrés
-  sur la qualité des données et une première analyse descriptive de Suzuka.
+## 3. Modélisation, calibration et politiques de surveillance
 
-**Résultat attendu :** des tables préparées reproductibles et une première
-analyse, avec contrôles vérifiés sur un échantillon de courses.
+- [x] Entraîner sur 2023–2024, sélectionner sur 2025 parmi 8 configurations
+  Logistic/HGB/CatBoost et évaluer sur 2026 dans
+  [03_data_scientist.ipynb](notebooks/03_data_scientist.ipynb).
+- [x] Mesurer l'apport de l'historique sur les 11 dernières courses 2026
+  (AP 0,1584 vs 0,1099) et documenter le biais de circuit (10/11 circuits vus
+  contre 0/11).
+- [x] Diagnostiquer les seuils sur 2025 (F1, 20 %, 30 %, 50 % irréalisable),
+  les régimes à l'arrêt et le timing des fausses alertes (24,70 % à $n+3$–$n+5$,
+  106/500 manqués avec SC/VSC nouvelle).
+- [x] Recadrer en score de surveillance post-course : calibration Platt sur
+  2025 (Brier 0,058657 vs 0,060426) et Top-3 causal en *event time* avec
+  ex-æquo exactement moyennés (62,98 % vs 54,77 % ; replay 354/840 = 42,14 %).
+- [x] Évaluer le budget dur (15/course, coupe-circuit actif dès 2025 → 31/840
+  contre 48/840, épuisement tours 1–3/6–8 à Melbourne/Monaco) et vérifier
+  l'objectif alternatif à budget moyen ($\le 15$/course sur 2025, seuil
+  0,218920 → 52/840 sans plafond, 46/840 avec plafond ; baseline âge
+  infaisable à 22,25/course).
+- [x] Enrichir avec `stints` et `intervals` causaux (`pit_risk_v2`, 22
+  variables) et mesurer le comparatif `v1 → v2` dans
+  [03_data_scientist.ipynb](notebooks/03_data_scientist.ipynb) : AP 2026
+  `0,1631 → 0,1801`, Brier Platt `0,058657 → 0,058232`, Top-3 causal
+  `62,98 % → 66,37 %` (+11,60 pts sur l'âge), budget dur `31 → 37/840` (`4,40 %`,
+  précision `9,39 % → 15,55 %`), budget moyen `52 → 55/840` (`6,55 %` sans
+  plafond) — en confirmant que l'alerte binaire à budget reste non viable.
+- [ ] Ajouter une table sourcée de tours nominaux pour tester la progression
+  normalisée et la baseline complète `circuit × gomme × âge` (en complétant
+  d'éventuelles simulations d'undercut).
+- [ ] Valider les heures de publication OpenF1 et réserver des courses inédites
+  pour une évaluation indépendante vierge.
 
-## 3. Modélisation et évaluation
+## 4. Restitution et livraison
 
-- [x] Construire la cible « temps du prochain tour » et les variables connues
-  à la fin du tour courant, sans fuite d'information future.
-- [x] Définir les tours ordinaires retenus et quantifier les exclusions.
-- [x] Établir une référence simple fondée sur le dernier temps au tour.
-- [x] Entraîner et évaluer des modèles séparés pour chaque course, après une
-  coupure temporelle commune aux pilotes. Voir [docs/model.md](docs/model.md).
-- [x] Conserver la télémétrie horodatée en Parquet, agréger les canaux par tour
-  terminé et comparer les modèles avec/sans télémétrie sur les mêmes observations.
-  Le premier GBT reste moins bon que la référence globale.
-- [x] Comparer dix candidats sur la validation de Suzuka et réentraîner le
-  candidat retenu pour chaque course évaluable. Les résultats exploratoires
-  sont décrits dans [docs/model.md](docs/model.md).
-- [x] Examiner les exclusions de la fin de course non évaluable de Monaco.
-- [x] Comparer des groupes de variables et une recherche bornée
-  d'hyperparamètres par validation temporelle sur Suzuka.
-- [x] Tester les tours récents, l'identité du pilote et un indicateur d'arrêts
-  observés, avec contrôles temporels et comparaison aux références sur les
-  mêmes observations. L'indicateur ne mesure pas l'âge réel des pneus.
-- [x] Comparer persistance, médiane, EWMA et Huber, puis des modèles par course
-  et globaux sur plusieurs fenêtres. Documenter les scores conditionnels, les
-  filtres source/cible et les intervalles bootstrap par course.
-- [x] Construire les variables causales expérimentales dans Spark et vérifier
-  l'absence de fuite synthétique ; le passage à la ligne n'est pas un écart de
-  trafic validé et les heures de publication restent inconnues.
-- [ ] Réserver de nouvelles données jamais examinées pour une évaluation
-  indépendante : les fins de course actuelles ont déjà été consultées.
-- [x] Exporter les prédictions historiques et un modèle ONNX par course ;
-  comparer les inférences ONNX à Python et vérifier un essai Rust sur macOS.
-
-**Résultat attendu :** un modèle évalué honnêtement, même si les résultats sont
-moins bons que la référence ou que la télémétrie n'apporte rien.
-
-## 4. Restitution et scénarios
-
-- [ ] Construire une interface de bureau Rune rejouant une course historique
-  tour par tour. Un premier replay des tours bruts et de la référence
-  « dernier tour » est compilé et testé sur macOS ; le fonctionnement en fenêtre
-  et sur Windows/Linux reste à vérifier.
-- [ ] Intégrer les données préparées et les prédictions du pipeline ; afficher
-  rythme, conditions et limites sans utiliser d'informations futures.
-- [ ] Préparer une distribution reproductible pour le groupe, ainsi qu'une
-  solution de repli si Rune pose problème avant le rendu.
-- [ ] Si les données le permettent, comparer arrêt immédiat et arrêt différé
-  sur le même horizon ; afficher hypothèses et incertitudes sans faire passer
-  le résultat pour un fait observé.
-
-**Résultat attendu :** une démonstration reproductible ; si le simulateur
-n'est pas suffisamment étayé, expliquer ses limites plutôt que le présenter
-comme fiable.
-
-## 5. Livraison
-
-- [ ] Vérifier les commandes de reproduction sur un environnement propre.
-- [ ] Documenter les sources, résultats, biais, limites et choix techniques.
-- [ ] Préparer les slides et répartir le récit entre les trois rôles.
-- [ ] Répéter la soutenance et conserver une solution de repli pour la démo.
-
-**Priorité :** livrer le pipeline, l'analyse, le modèle et une restitution
-compréhensible avant les extensions. La comparaison 2023–2025 est facultative.
+- [ ] Après le rendu, évaluer puis construire une interface Streamlit si les
+  extensions ci-dessus apportent une valeur démontrée.
+- [x] Nettoyer les dépendances inutilisées (`uv lock --check`), les fichiers morts et
+  vérifier les commandes de reproduction de bout en bout.
+- [x] Créer et compiler la présentation Beamer 100 % centrée sur le risque
+  d'arrêt en 3 interventions de 5 minutes (14 slides + 2 annexes), avec
+  [notes orales chronométrées](report/notes_orales.md) et
+  [fiche Q&A](report/qa_soutenance.md).
+- [ ] Répéter la soutenance à trois voix avec chronomètre et compléter les
+  noms des deux collègues.
