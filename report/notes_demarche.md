@@ -26,68 +26,82 @@ Nous avons réparti le travail en trois rôles : je vais présenter la collecte 
 la préparation des données ; Yanis expliquera l'analyse ; Yacine
 terminera par le modèle, son évaluation et les limites du projet.
 
-### Slide 2 — Notre point de départ (0:35–1:25)
+### Slide 2 — Cadrage, architecture PySpark et choix de Parquet (0:35–1:30)
 
-La question que nous nous sommes posée est simple : à la fin d'un tour, peut-on
-estimer si un pilote va s'arrêter dans les deux tours suivants ?
+La question métier est précise : à la fin estimée `end_us` d'un tour $n$,
+peut-on estimer la probabilité qu'un pilote s'arrête au tour $n+1$ ou $n+2$ ?
+Notre table fixe un grain clair : une ligne correspond au triplet
+`(session_key, driver_number, lap_number)`. La cible `pit_within_2_laps` vaut 1
+si un arrêt horodaté après `end_us` survient en $n+1$ ou $n+2$, 0 uniquement si
+les deux tours suivants sont complets sans arrêt, et reste `NaN` (censurée)
+sinon — sans aucun filtre rétrospectif « tours propres ».
 
-Nous cherchons à repérer les situations qui précèdent un arrêt observé, pas à
-recommander à une écurie quand s'arrêter. Pour cela, nous devons réunir,
-préparer et analyser les données avant de construire le modèle.
+Côté architecture, la chaîne part des JSON bruts OpenF1 vers PySpark pour le
+nettoyage et les jointures temporelles, puis écrit la table finale `pit_risk_v2`
+(96 508 lignes, 35 colonnes) au format **Parquet** partitionné par `year` et
+`session_key`. Nous avons retenu Parquet parce que c'est un format colonnaire
+typé et compressé qui permet de relire rapidement les 22 variables utiles,
+d'imposer un schéma strict et de garantir une écriture immuable
+(`errorifexists`) accompagnée d'un fichier `_manifest.json`.
 
-### Slide 3 — Rassembler les données (1:25–2:25)
+### Slide 3 — Ingestion OpenF1 : fiable, bornée et traçable (1:30–2:30)
 
-Notre source est OpenF1, une API publique qui fournit plusieurs catégories de
-données de course. Nous avons collecté les tours et les arrêts, mais aussi la
-météo, les messages de direction de course, les relais de pneus et les écarts
-entre voitures.
+Nous collectons le catalogue `sessions` (`Race`) puis six endpoints OpenF1 :
+`laps`, `pit`, `weather`, `race_control`, `stints` et `intervals`, qui
+représente à lui seul 2,09 millions de mesures. Pour respecter l'API, la
+collecte Python utilise un verrou de fichier inter-processus `fcntl.flock` qui
+espace chaque requête de 2,1 secondes, avec un backoff borné de 5, 10, 20 et
+40 secondes sur les codes HTTP `429` et `5xx`.
 
-Nous avons retenu 86 Grands Prix entre 2023 et 2026. Six courses du début 2023
-sont exclues faute de données d'arrêt, plutôt que considérées sans arrêt. Les
-courses annulées et les sessions incohérentes sont également écartées.
+Chaque réponse est écrite atomiquement via un fichier temporaire `.part` puis
+`os.link` afin de ne jamais écraser l'existant, avec un fichier `.metadata.json`
+conservant l'URL, la date UTC et le SHA-256 ; les `404` sont consignés dans
+`unavailable.json`. Sur les saisons 2023 à 2026 (hors Sprint), nous validons
+86 courses complètes à 86/86 sur `stints` et `intervals` : six courses du début
+2023 sans données `pit` sont explicitement exclues plutôt que supposées sans
+arrêt, ainsi que les courses annulées (`is_cancelled`) et la session `11731`.
 
-La collecte Python enregistre les réponses JSON et espace les requêtes de
-2,1 secondes. Elle prévoit des réessais bornés en cas d'erreur temporaire.
-Pour les nouvelles réponses, elle conserve aussi l'adresse, la date de collecte
-et une empreinte permettant de vérifier le contenu.
+### Slide 4 — Nettoyage et jointures temporelles PySpark (2:30–3:45)
 
-### Slide 4 — Transformer les données (2:25–3:35)
+PySpark nettoie et aligne chaque source en *event time* strict (`<= end_us`)
+selon quatre règles :
 
-Les différentes sources ne sont pas directement prêtes pour le modèle.
-Certaines sont organisées par tour, d'autres par événement ou par mesure
-horodatée. Nous les avons donc nettoyées et rapprochées avec PySpark, qui fait
-partie des technologies attendues dans le projet.
+1. **Temps et tours (`laps`, `pit`) :** les horodatages ISO sont convertis en
+   microsecondes UTC (`end_us = start_us + round(lap_duration * 10^6)`), les
+   doublons de clés sont rejetés et les tours à `lap_duration <= 0` sont marqués
+   invalides (347 cas).
+2. **Relais pneus (`stints`) :** `UNKNOWN` est normalisé à nul et tout âge
+   négatif est rejeté ; la jointure prend uniquement `lap_start <= lap_number`,
+   avec priorité au `stint_number` décroissant pour lever 31 ex-æquo sans jamais
+   lire `lap_end`.
+3. **Écarts en piste (`intervals`) :** `parse_interval_value` sépare les secondes
+   des chaînes `+N LAP` (converties en `None` et `is_lapped = 1`), puis un
+   *forward-fill* struct en $O(N \log N)$ sur `(event_us, stream_kind)` rattache
+   le dernier écart connu à `interval_us <= end_us`.
+4. **Drapeaux (`race_control`) :** un parseur unique `race_conditions` normalise
+   l'ancien format `Flag/RED`, ignore les notes `RED FLAG INFRINGEMENT` (bug
+   repéré à Monaco) et laisse l'état nul avant le premier message horodaté.
 
-Le résultat est une table où chaque ligne correspond à un pilote à un tour.
-Les jointures rapprochent les sources par course, pilote et temps : nous
-rassemblons par exemple la durée du tour, la gomme et son âge, l'écart devant,
-la météo et les drapeaux reconnus.
+### Slide 5 — Les 22 features retenues, censure et contrôles (3:45–5:00)
 
-Nous ajoutons ensuite la réponse à apprendre. Elle vaut « oui » si un arrêt est
-observé après la fin du tour source et dans les deux tours suivants. Elle vaut
-« non » si ces deux tours ont bien été terminés sans arrêt. Nous conservons
-aussi les tours liés aux stands ou aux neutralisations : ils font partie des
-situations que nous souhaitons étudier. La table finale est stockée en format
-Parquet : elle contient 22 variables de contexte et 92 728 tours dont la
-réponse est observable.
+Les 22 variables conservées pour le modèle se répartissent en quatre familles :
+6 variables de **rythme et tour** (`lap_number`, `lap_duration`,
+`is_pit_out_lap`, `feature_duration_delta_1/2`, `feature_elapsed_minutes`) pour
+capter la dégradation ; 8 variables d'**historique, météo et drapeaux**
+(`feature_laps_since_pit`, `observed_pit_count`, `circuit`, `rainfall`,
+`track_temperature`, `weather_age_seconds`, `neutralized`, `yellow`) pour situer
+la fenêtre d'arrêt ; 3 variables de **pneus** issues de `stints`
+(`feature_compound`, `feature_tyre_age_at_start`, `feature_stint_tyre_age`) ; et
+5 variables de **trafic** issues d'`intervals` (`feature_interval_ahead`,
+`gap_to_leader`, `is_lapped`, `interval_delta_1`, `interval_age_seconds`, d'âge
+médian 0,183 s).
 
-### Slide 5 — Éviter les informations futures (3:35–5:00)
-
-Le principal piège serait de donner au modèle une information qu'il ne
-pourrait pas connaître au moment où il fait sa prédiction. Par exemple, la fin
-d'un relais de pneus n'est connue qu'après coup : nous ne l'utilisons donc pas
-comme variable. Pour les écarts et la météo, nous retenons les mesures dont
-l'horodatage ne dépasse pas la fin estimée du tour.
-
-Autre cas important : si un des deux tours suivants manque ou n'est pas
-terminé, et qu'aucun arrêt n'a été constaté, nous ne pouvons pas répondre
-« non ». Nous marquons cette situation comme inconnue.
-
-Nous avons écrit 17 tests unitaires et des contrôles Spark sur des exemples
-synthétiques, notamment pour vérifier que certains événements futurs ne
-changent pas les variables du tour étudié. Cela vérifie l'ordre des événements,
-mais pas le délai réel de publication par OpenF1. Je passe maintenant la parole
-à Yanis, qui va expliquer ce que nous avons appris en explorant ce jeu.
+Les 3 433 tours sans horizon complet sont censurés (`NaN`), jamais forcés à
+zéro. L'ensemble est vérifié par 17 tests unitaires (`429`/`404`, `+N LAP`,
+`race_control`) et des contrôles d'invariance future Spark sur données
+synthétiques — en gardant à l'esprit que la causalité est validée en *event
+time*, pas encore sur la latence réelle de publication en direct. Je passe la
+parole à Yanis pour l'analyse descriptive.
 
 ---
 
@@ -96,17 +110,15 @@ mais pas le délai réel de publication par OpenF1. Je passe maintenant la parol
 ### Slide 6 — Explorer avant de prédire (5:00–6:10)
 
 Merci. Une fois la table construite, notre travail a consisté à comprendre ce
-qu'elle contient avant de passer au modèle.
+qu'elle contient avant de passer au modèle, comme l'illustrent ces deux vues
+extraites de notre analyse.
 
-Nous avons d'abord vérifié la couverture : le nombre de courses et de tours
-par saison, les données manquantes et la part de situations dont la réponse
-est observable. Cela permet de savoir sur quoi portent réellement les
-résultats et d'éviter de traiter les absences comme des observations.
-
-Nous avons ensuite regardé la fréquence des arrêts dans différents contextes :
-selon la gomme, l'âge des pneus, les circuits et les conditions de course.
-Cette étape sert à repérer des tendances, mais aussi à identifier les
-différences entre courses que le modèle devra gérer.
+À gauche, nous suivons la fréquence d'arrêt selon l'ancienneté du relais sur les
+quatre saisons : le risque monte nettement entre 15 et 30 tours, puis devient
+plus irrégulier sur les très longs relais où les observations sont moins
+nombreuses. À droite, le classement par circuit en 2026 révèle plus de 2,5 fois
+d'écart entre Monaco à 10,8 % et Shanghai autour de 4,1 % : le tracé change
+profondément le rythme des arrêts.
 
 Nous ne gardons pas uniquement les tours dits « propres ». Un tour sous voiture
 de sécurité ou lié à un passage aux stands fait partie de la course et peut
@@ -114,53 +126,49 @@ contenir une situation pertinente pour notre question.
 
 ### Slide 7 — Un événement rare (6:10–7:25)
 
-Une première observation est que l'événement recherché reste rare. Sur les
-tours pour lesquels la réponse est observable, environ 6,37 % sont suivis
-d'un arrêt dans les deux tours.
+Une première observation structurelle est que l'événement recherché reste rare
+et stable d'une saison à l'autre, comme le montre le graphique par année
+(entre 5,9 % et 7,3 %, pour une moyenne de 6,37 % sur les tours observables).
 
 Cela change la façon de juger un modèle. Imaginons une règle qui répond toujours
-« pas d'arrêt ». Elle serait souvent correcte simplement parce que la plupart
-des tours ne précèdent pas un arrêt. Pourtant, elle ne repérerait aucun arrêt
-et ne rendrait pas service à quelqu'un qui cherche des voitures à surveiller.
+« pas d'arrêt ». Elle serait juste dans 93,6 % des cas simplement parce que la
+plupart des tours ne précèdent pas un arrêt. Pourtant, elle ne repérerait aucun
+arrêt et ne rendrait pas service pour trier les voitures à surveiller.
 
 Nous avons donc besoin de mesures qui évaluent la capacité à classer les
 situations à risque et à détecter des arrêts, pas seulement la proportion de
-réponses correctes. Et comme plusieurs tours peuvent précéder le même arrêt,
-nous distinguons les résultats par tour et les arrêts distincts retrouvés.
+réponses correctes.
 
-### Slide 8 — Les pneus donnent du contexte (7:25–8:40)
+### Slide 8 — Les pneus et les écarts éclairent le contexte (7:25–8:40)
 
-Nous nous sommes ensuite intéressés aux pneus. Les données publiques indiquent
-la gomme et l'âge initial du train. Nous en déduisons son âge en tours au fil
-du relais, puis comparons la fréquence observée des arrêts.
+Nous avons ensuite croisé ces résultats avec les pneus et les écarts, illustrés
+par ces deux graphiques du notebook.
 
-À titre d'exemple, sur les tours observables, 4,03 % des tours en pneus durs
-précèdent un arrêt dans les deux tours, contre 7,90 % en médiums. Les profils
-diffèrent entre composés et varient aussi avec l'âge du pneu. Cela rendait
-pertinent l'ajout de la gomme et de l'âge du pneu à
-notre deuxième version du jeu, en complément des informations déjà présentes.
+À gauche, les courbes par gomme montrent que les pneus durs (4,0 % d'arrêts)
+restent sous 10 % même en vieillissant, alors que les médiums (7,9 %) et les
+tendres (8,0 %) dépassent 20 % sur les relais avancés. Cela justifiait d'ajouter
+la gomme et l'âge du pneu à notre deuxième version du jeu.
 
-Nous avons aussi examiné les écarts aux autres voitures. Ils donnent un contexte
-supplémentaire, mais ils ne suffisent pas à simuler la position d'une voiture
-après sa sortie des stands.
+À droite, la distribution de l'écart à la voiture devant montre que la moitié
+des tours se jouent sous 2,1 secondes — en plein trafic ou zone DRS — tandis
+que l'autre moitié se court en air plus libre. Ces écarts enrichissent le
+contexte, sans suffire à simuler la sortie des stands.
 
 Il faut rester prudent : nos comparaisons montrent des associations dans les
-données observées. Elles ne prouvent pas que la gomme, à elle seule, cause
-un arrêt ; la stratégie et les circonstances de course comptent aussi.
+données observées. Elles ne prouvent pas qu'une gomme ou un écart, à eux seuls,
+causent un arrêt ; la stratégie et les circonstances de course comptent aussi.
 
 ### Slide 9 — Transmettre au modèle (8:40–10:00)
 
-À la fin de cette étape, nous transmettons au Data Scientist un jeu documenté,
-des variables décrivant le contexte et une meilleure compréhension de la
-cible. Nous savons notamment que les arrêts sont rares et que les pneus et
-les écarts apportent des informations intéressantes.
+À la fin de cette étape, nous transmettons au Data Scientist une cible rare
+et stable autour de 6 %, des écarts nets entre circuits, et deux leviers de
+contexte concrets : les gommes et le trafic devant.
 
-Mais nous savons aussi ce qui manque. Les données publiques ne donnent pas
-l'usure physique réelle des pneus ni les consignes internes des équipes.
-Un accident ou une voiture de sécurité qui apparaîtra plus tard ne peut pas
-non plus être connu à l'avance.
+Mais nous savons aussi ce qui reste invisible : les données publiques ne
+donnent ni l'usure physique réelle des pneus ni les consignes internes des
+équipes, et un incident ou une voiture de sécurité à venir reste imprévisible.
 
-Ces limites nous aideront à interpréter les erreurs sans prétendre que le
+Ces angles morts nous aideront à interpréter les erreurs sans prétendre que le
 modèle voit toute la stratégie d'une course. Yacine va maintenant expliquer
 comment nous avons entraîné et comparé les modèles, puis ce que nous avons
 retenu de leurs résultats.

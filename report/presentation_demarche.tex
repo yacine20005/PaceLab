@@ -26,6 +26,11 @@
 }{%
   \newfontfamily\numfont{Segoe UI Bold}%
 }
+\IfFontExistsTF{Menlo}{%
+  \setmonofont[Scale=0.84]{Menlo}%
+}{%
+  \setmonofont[Scale=0.86]{Consolas}%
+}
 
 \definecolor{carbon}{HTML}{111317}
 \definecolor{carbonsoft}{HTML}{1C2027}
@@ -70,6 +75,15 @@
   {\fontsize{9}{11}\selectfont\numfont\color{#1}#2}\par\vspace{4pt}
   {\fontsize{13}{16}\selectfont\bfseries #3}
 }
+\newcommand{\figcard}[4]{%
+  \begin{tikzpicture}
+    \node[fill=white, draw=hairline, line width=0.6pt, rounded corners=2pt,
+          inner sep=3pt, anchor=north west] (f) {%
+      \includegraphics[width=#1,height=#2,keepaspectratio]{#3}%
+    };
+  \end{tikzpicture}\par\vspace{2pt}%
+  {\fontsize{8}{10.5}\selectfont\color{steel}#4}%
+}
 
 \begin{document}
 
@@ -103,105 +117,188 @@
 \end{frame}
 }
 
-% 2 — Problème et parcours
+% 2 — Problème, grain et Parquet
 \begin{frame}[plain]
-\slidehead{01 \quad / \quad DATA ENGINEER}{02}{Notre point de départ}
+\slidehead{01 \quad / \quad DATA ENGINEER}{02}{Architecture PySpark et choix de Parquet}
 \begin{columns}[T,totalwidth=14.2cm]
-  \begin{column}{6.6cm}
-    \labelhead{LA QUESTION}
-    \bigtext{À la fin d'un tour, peut-on estimer si un pilote s'arrêtera dans les \textbf{deux tours suivants} ?}
+  \begin{column}{6.4cm}
+    \labelhead{LE GRAIN \& LA CIBLE}
+    {\fontsize{10.2}{14}\selectfont \textbf{1 ligne =} 1 pilote à la fin d'un tour $n$.\par\vspace{6pt}
+    Cible \texttt{pit\_within\_2\_laps} : \textbf{\texttt{1}} si arrêt en $n+1$ ou $n+2$, \textbf{\texttt{0}} si deux tours complets sans arrêt, \textbf{\texttt{NaN}} sinon (sans filtre « tours propres »).}
   \end{column}
-  \begin{column}{6.8cm}
-    \labelhead{NOTRE DÉMARCHE}
-    \bigtext{Collecter les données, construire un jeu fiable, comprendre les courses, puis tester un modèle.}
+  \begin{column}{7.2cm}
+    \labelhead{CHAÎNE DE TRAITEMENT}
+    \begin{tikzpicture}[x=1mm,y=1mm]
+      \node[fill=surface, rounded corners=2pt, inner xsep=7pt, inner ysep=3.5pt,
+            text width=6.7cm, anchor=north west] (s1) at (0,0) {%
+        {\fontsize{8.8}{11}\selectfont\bfseries\color{f1red}1. JSON OpenF1} \quad
+        {\fontsize{8.8}{11}\selectfont 6 endpoints bruts}%
+      };
+      \node[fill=surface, rounded corners=2pt, inner xsep=7pt, inner ysep=3.5pt,
+            text width=6.7cm, anchor=north west] (s2) at (0,-9.5) {%
+        {\fontsize{8.8}{11}\selectfont\bfseries\color{carbon}2. PySpark} \quad
+        {\fontsize{8.8}{11}\selectfont nettoyage \& jointures causales}%
+      };
+      \node[fill=surface, rounded corners=2pt, inner xsep=7pt, inner ysep=3.5pt,
+            text width=6.7cm, anchor=north west] (s3) at (0,-19) {%
+        {\fontsize{8.8}{11}\selectfont\bfseries\color{trackgreen}3. Parquet} \quad
+        {\fontsize{8.8}{11}\selectfont table \texttt{pit\_risk\_v2} typée}%
+      };
+      \draw[-{Stealth[length=1.5mm]}, carbon, line width=0.7pt] (s1.south) -- (s2.north);
+      \draw[-{Stealth[length=1.5mm]}, carbon, line width=0.7pt] (s2.south) -- (s3.north);
+    \end{tikzpicture}\par\vspace{6pt}
+    \labelhead{POURQUOI PARQUET ?}
+    {\fontsize{10}{13.5}\selectfont Format colonnaire typé et compressé, partitionné par année et course : lecture rapide des 22 variables et schémas stricts.}
   \end{column}
 \end{columns}
 \vfill
-\takeaway{Nous cherchons à anticiper un arrêt observé, pas à décider du meilleur moment pour s'arrêter.}
+\takeaway{Nous prédisons un arrêt observé ($n+1$ ou $n+2$) à partir d'une table Parquet propre et reproductible.}
 \end{frame}
 
-% 3 — Collecte
+% 3 — Collecte OpenF1
 \begin{frame}[plain]
-\slidehead{01 \quad / \quad DATA ENGINEER}{03}{1. Rassembler les données de course}
+\slidehead{01 \quad / \quad DATA ENGINEER}{03}{1. Ingestion OpenF1 : fiable et traçable}
 \begin{columns}[T,totalwidth=14.2cm]
-  \begin{column}{6.5cm}
-    \labelhead{SOURCE \quad / \quad OPENF1}
-    \bigtext{Une API publique : tours, arrêts, pneus, écarts, météo et direction de course, récupérés en JSON.}
+  \begin{column}{7.4cm}
+    \labelhead{COLLECTE PYTHON (API REST)}
+    {\fontsize{10.2}{14}\selectfont
+    \begin{itemize}\setlength{\itemsep}{6pt}
+      \item \textbf{6 endpoints :} \texttt{laps}, \texttt{pit}, \texttt{weather}, \texttt{race\_control}, \texttt{stints} et \texttt{intervals}.
+      \item \textbf{Débit maîtrisé :} pause de \numfont{2,1}~s entre requêtes et réessais bornés sur erreur temporaire.
+      \item \textbf{Traçabilité :} écriture atomique sans écrasement et empreinte \texttt{SHA-256}.
+    \end{itemize}}
   \end{column}
-  \begin{column}{6.8cm}
-    \labelhead{PÉRIMÈTRE}
-    {\fontsize{30}{34}\selectfont\numfont\color{carbon}86}\quad{\fontsize{13}{16}\selectfont courses}\par\vspace{6pt}
-    {\fontsize{13}{18}\selectfont de 2023 à 2026\par\vspace{8pt}
-    Six courses du début 2023 sont exclues faute de données d'arrêt.}
+  \begin{column}{6.2cm}
+    \labelhead{PÉRIMÈTRE RETENU}
+    {\fontsize{30}{34}\selectfont\numfont\color{carbon}86}\quad{\fontsize{13}{16}\selectfont courses}\par\vspace{5pt}
+    {\fontsize{10.2}{14}\selectfont \textbf{2023--2026} (hors Sprint)\par\vspace{8pt}
+    6 courses du début 2023 sont exclues faute de labels \texttt{pit} (jamais assimilées à zéro arrêt).}
   \end{column}
 \end{columns}
 \vfill
-\takeaway{Collecte Python : requêtes espacées de 2,1 s, réessais bornés et traçabilité des nouvelles réponses.}
+\takeaway{Les JSON bruts restent immuables et séparés de la couche préparée Parquet.}
 \end{frame}
 
-% 4 — Préparation
+% 4 — Nettoyage & jointures PySpark
 \begin{frame}[plain]
-\slidehead{01 \quad / \quad DATA ENGINEER}{04}{2. Transformer les données en exemples}
+\slidehead{01 \quad / \quad DATA ENGINEER}{04}{2. Nettoyage et jointures temporelles PySpark}
 \begin{columns}[T,totalwidth=14.2cm]
-  \begin{column}{6.6cm}
-    \labelhead{UNE LIGNE = UN PILOTE À UN TOUR}
-    \bigtext{PySpark rapproche tours, arrêts, météo, drapeaux, pneus et écarts par course, pilote et temps.}
+  \begin{column}{6.85cm}
+    \begin{tikzpicture}
+      \node[fill=surface, rounded corners=2pt, inner xsep=8pt, inner ysep=6.5pt,
+            text width=6.2cm, anchor=north west] (c1) {%
+        {\fontsize{8.8}{11}\selectfont\bfseries\color{carbon}TEMPS \& TOURS (\texttt{laps}, \texttt{pit})}\par\vspace{3.5pt}%
+        {\fontsize{9.4}{12.8}\selectfont\color{carbon}%
+        Horodatages en microsecondes UTC (\texttt{end\_us}), rejet des doublons et durées invalides.}%
+      };
+      \fill[carbon] (c1.north west) rectangle ([yshift=-1.8pt]c1.north east);
+    \end{tikzpicture}\par\vspace{6pt}
+    \begin{tikzpicture}
+      \node[fill=surface, rounded corners=2pt, inner xsep=8pt, inner ysep=6.5pt,
+            text width=6.2cm, anchor=north west] (c2) {%
+        {\fontsize{8.8}{11}\selectfont\bfseries\color{trackgreen}ÉCARTS EN PISTE (\texttt{intervals})}\par\vspace{3.5pt}%
+        {\fontsize{9.4}{12.8}\selectfont\color{carbon}%
+        Séparation secondes / pilotes doublés (\texttt{+N LAP}), dernier écart connu avant \texttt{end\_us}.}%
+      };
+      \fill[trackgreen] (c2.north west) rectangle ([yshift=-1.8pt]c2.north east);
+    \end{tikzpicture}
   \end{column}
-  \begin{column}{6.8cm}
-    \labelhead{LA RÉPONSE À APPRENDRE}
-    \bigtext{\textbf{Oui} : un arrêt est observé dans les deux tours suivants.\par\vspace{8pt}
-    \textbf{Non} : ces deux tours sont terminés sans arrêt.}
+  \begin{column}{6.85cm}
+    \begin{tikzpicture}
+      \node[fill=surface, rounded corners=2pt, inner xsep=8pt, inner ysep=6.5pt,
+            text width=6.2cm, anchor=north west] (c3) {%
+        {\fontsize{8.8}{11}\selectfont\bfseries\color{amber}RELAIS PNEUS (\texttt{stints})}\par\vspace{3.5pt}%
+        {\fontsize{9.4}{12.8}\selectfont\color{carbon}%
+        Nettoyage des gommes (\texttt{UNKNOWN} $\rightarrow$ nul), jointure sur le début de relais uniquement (\texttt{lap\_end} exclu).}%
+      };
+      \fill[amber] (c3.north west) rectangle ([yshift=-1.8pt]c3.north east);
+    \end{tikzpicture}\par\vspace{6pt}
+    \begin{tikzpicture}
+      \node[fill=surface, rounded corners=2pt, inner xsep=8pt, inner ysep=6.5pt,
+            text width=6.2cm, anchor=north west] (c4) {%
+        {\fontsize{8.8}{11}\selectfont\bfseries\color{f1red}DRAPEAUX (\texttt{race\_control})}\par\vspace{3.5pt}%
+        {\fontsize{9.4}{12.8}\selectfont\color{carbon}%
+        Parseur unique pour drapeaux jaunes, SC/VSC et drapeau rouge (notes parasites filtrées).}%
+      };
+      \fill[f1red] (c4.north west) rectangle ([yshift=-1.8pt]c4.north east);
+    \end{tikzpicture}
   \end{column}
 \end{columns}
 \vfill
-\takeaway{Résultat : 92\,728 tours avec réponse observable et 22 variables de contexte, stockés en Parquet.}
+\takeaway{Chaque source est alignée en \textit{event time} (\texttt{<= end\_us}) : aucune information future n'entre dans les variables.}
 \end{frame}
 
-% 5 — Prudence
+% 5 — 22 features, censure & contrôles
 \begin{frame}[plain]
-\slidehead{01 \quad / \quad DATA ENGINEER}{05}{3. Éviter de donner la réponse au modèle}
+\slidehead{01 \quad / \quad DATA ENGINEER}{05}{3. Les 22 features retenues et nos garde-fous}
 \begin{columns}[T,totalwidth=14.2cm]
-  \begin{column}{6.6cm}
-    \labelhead{UNE RÈGLE SIMPLE}
-    \bigtext{Dernière mesure horodatée au plus tard à la fin estimée du tour ; relais déjà commencé, sans utiliser sa fin.}
+  \begin{column}{7.7cm}
+    \labelhead{4 FAMILLES DE FEATURES (22 VARIABLES)}
+    {\fontsize{9.6}{13}\selectfont
+    \begin{itemize}\setlength{\itemsep}{4.5pt}
+      \item \textbf{Rythme \& tour (6) :} \texttt{lap\_duration}, deltas récents — capter la dégradation.
+      \item \textbf{Contexte \& piste (8) :} \texttt{circuit}, tours depuis arrêt, météo, drapeaux — situer la fenêtre.
+      \item \textbf{Pneus \texttt{stints} (3) :} \texttt{feature\_compound}, âge du pneu — distinguer tendres, médiums et durs.
+      \item \textbf{Trafic \texttt{intervals} (5) :} \texttt{feature\_interval\_ahead}, écart au leader, doublé — pression en piste.
+    \end{itemize}}
   \end{column}
-  \begin{column}{6.8cm}
-    \labelhead{QUAND ON NE SAIT PAS}
-    \bigtext{Sans arrêt observé, si l'un des deux tours suivants manque ou n'est pas terminé, la réponse reste \textbf{inconnue}.}
+  \begin{column}{5.9cm}
+    \begin{tikzpicture}
+      \node[fill=surface, rounded corners=2pt, inner xsep=9pt, inner ysep=7pt,
+            text width=5.3cm, anchor=north west] (g) {%
+        {\fontsize{9}{11}\selectfont\bfseries\color{f1red}GARDE-FOUS}\par\vspace{5pt}%
+        {\fontsize{9.6}{13}\selectfont\color{carbon}
+        \begin{itemize}\setlength{\itemsep}{5pt}
+          \item \textbf{Censure :} fins de course incomplètes à \texttt{NaN}, jamais à \texttt{0}.
+          \item \textbf{Tests :} \numfont{17} tests unitaires + invariance future Spark.
+          \item \textbf{Limite :} causalité vérifiée en \textit{event time}, pas en direct.
+        \end{itemize}}%
+      };
+      \fill[f1red] (g.north west) rectangle ([yshift=-1.8pt]g.north east);
+    \end{tikzpicture}
   \end{column}
 \end{columns}
 \vfill
-\takeaway{17 tests unitaires et des cas Spark synthétiques contrôlent le pipeline ; la disponibilité en direct reste à valider.}
+\takeaway{Résultat : \numfont{92\,728} tours observables et 22 variables prêtes pour le modèle.}
 \end{frame}
 
 % 6 — Analyst
 \begin{frame}[plain]
 \slidehead{02 \quad / \quad DATA ANALYST}{06}{4. Explorer avant de prédire}
+\begin{center}
+  \vspace*{-6pt}
+  \begin{tikzpicture}
+    \node[fill=white, draw=hairline, line width=0.6pt, rounded corners=2pt, inner sep=2.5pt] {%
+      \includegraphics[width=12.6cm,height=3.45cm,keepaspectratio]{figures/da_age_circuit.png}%
+    };
+  \end{tikzpicture}
+\end{center}\vspace{1pt}
 \begin{columns}[T,totalwidth=14.2cm]
-  \begin{column}{6.6cm}
-    \labelhead{VÉRIFIER LE JEU}
-    \bigtext{Compter les tours observables, mesurer les valeurs manquantes et vérifier la fréquence des arrêts.}
+  \begin{column}{6.7cm}
+    {\fontsize{8.5}{10}\selectfont\bfseries\color{f1red}ÂGE DU RELAIS}\par\vspace{2pt}
+    {\fontsize{9.8}{12.8}\selectfont Le risque culmine vers 15--30 tours sur les 4 saisons, puis fluctue sur les très longs relais.}
   \end{column}
-  \begin{column}{6.8cm}
-    \labelhead{COMPRENDRE LE CONTEXTE}
-    \bigtext{Comparer les situations selon la gomme, l'âge des pneus, les circuits et les conditions de course.}
+  \begin{column}{6.7cm}
+    {\fontsize{8.5}{10}\selectfont\bfseries\color{f1red}EFFET CIRCUIT (2026)}\par\vspace{2pt}
+    {\fontsize{9.8}{12.8}\selectfont Plus de 2,5$\times$ d'écart entre Monaco (10,8~\%) et Shanghai ($\approx$~4,1~\%) selon le tracé.}
   \end{column}
 \end{columns}
 \vfill
-\takeaway{Nous analysons les tours d'arrêt et de neutralisation : les écarter après coup donnerait une vision biaisée.}
+\takeaway{Nous gardons les tours d'arrêt et de neutralisation : les écarter après coup fausserait l'analyse.}
 \end{frame}
 
 % 7 — Rareté
 \begin{frame}[plain]
 \slidehead{02 \quad / \quad DATA ANALYST}{07}{Un arrêt imminent reste rare}
 \begin{columns}[T,totalwidth=14.2cm]
-  \begin{column}{6.0cm}
-    {\fontsize{46}{50}\selectfont\numfont\color{f1red}6,37 \%}\par\vspace{8pt}
-    {\fontsize{12}{17}\selectfont des tours observables sont suivis d'un arrêt dans les deux tours.}
-  \end{column}
-  \begin{column}{7.3cm}
+  \begin{column}{5.8cm}
+    {\fontsize{42}{46}\selectfont\numfont\color{f1red}6,37 \%}\par\vspace{6pt}
+    {\fontsize{11.5}{15.5}\selectfont des tours observables sont suivis d'un arrêt dans les deux tours.}\par\vspace{8pt}
     \labelhead{POURQUOI C'EST IMPORTANT}
-    \bigtext{Prédire « pas d'arrêt » presque partout peut sembler juste, mais n'aide pas à repérer les arrêts.}
+    {\fontsize{10.5}{14}\selectfont Prédire « pas d'arrêt » partout semble juste (93,6~\%), mais ne repère aucun arrêt.}
+  \end{column}
+  \begin{column}{7.8cm}
+    \figcard{7.5cm}{4.4cm}{figures/da_prevalence_saison.png}{Stabilité de la rareté sur 4 saisons (5,9 \% à 7,3 \%) $\cdot$ Notebook Data Analyst}
   \end{column}
 \end{columns}
 \vfill
@@ -210,42 +307,54 @@
 
 % 8 — Gommes
 \begin{frame}[plain]
-\slidehead{02 \quad / \quad DATA ANALYST}{08}{Les pneus donnent du contexte}
+\slidehead{02 \quad / \quad DATA ANALYST}{08}{Les pneus et les écarts éclairent le contexte}
+\begin{center}
+  \vspace*{-6pt}
+  \begin{tikzpicture}
+    \node[fill=white, draw=hairline, line width=0.6pt, rounded corners=2pt, inner sep=2.5pt] {%
+      \includegraphics[width=12.6cm,height=3.45cm,keepaspectratio]{figures/da_gommes_intervalles.png}%
+    };
+  \end{tikzpicture}
+\end{center}\vspace{1pt}
 \begin{columns}[T,totalwidth=14.2cm]
-  \begin{column}{6.6cm}
-    \labelhead{ARRÊT OBSERVÉ DANS LES DEUX TOURS}
-    \begin{tikzpicture}[x=1mm,y=1mm]
-      \node[anchor=west,inner sep=0,font=\fontsize{10}{12}\selectfont\bfseries] at (0,20) {Durs};
-      \fill[hairline] (17,18) rectangle (57,22);
-      \fill[steel] (17,18) rectangle (33.12,22);
-      \node[anchor=west,inner sep=0,font=\fontsize{10}{12}\selectfont\bfseries] at (34.5,20) {4,03 \%};
-      \node[anchor=west,inner sep=0,font=\fontsize{10}{12}\selectfont\bfseries] at (0,7) {Médiums};
-      \fill[hairline] (17,5) rectangle (57,9);
-      \fill[amber] (17,5) rectangle (48.6,9);
-      \node[anchor=west,inner sep=0,font=\fontsize{10}{12}\selectfont\bfseries] at (50,7) {7,90 \%};
-    \end{tikzpicture}\par\vspace{2pt}
-    {\fontsize{8}{10}\selectfont\color{steel}Part des tours observables par gomme, 2023--2026. Échelle : 0 à 10 \%.}
+  \begin{column}{6.7cm}
+    {\fontsize{8.5}{10}\selectfont\bfseries\color{f1red}GOMME $\times$ ÂGE DU PNEU}\par\vspace{2pt}
+    {\fontsize{9.8}{12.8}\selectfont Durs (4,0~\%) restent sous 10~\%; Médiums (7,9~\%) et Tendres (8,0~\%) dépassent 20~\%.}
   \end{column}
-  \begin{column}{6.8cm}
-    \labelhead{CE QUE CELA APPORTE}
-    \bigtext{Les profils varient aussi avec l'âge du pneu : la gomme ajoute du contexte au modèle.}
+  \begin{column}{6.7cm}
+    {\fontsize{8.5}{10}\selectfont\bfseries\color{f1red}ÉCART VOITURE DEVANT}\par\vspace{2pt}
+    {\fontsize{9.8}{12.8}\selectfont La moitié des tours se jouent sous 2,1~s (zone de trafic/DRS), l'autre en air libre.}
   \end{column}
 \end{columns}
 \vfill
-\takeaway{Ces observations décrivent les données : elles ne prouvent pas que la gomme cause à elle seule un arrêt.}
+\takeaway{Ces observations décrivent des associations dans les données : elles ne prouvent pas une cause isolée.}
 \end{frame}
 
 % 9 — Analyst to DS
 \begin{frame}[plain]
 \slidehead{02 \quad / \quad DATA ANALYST}{09}{De l'analyse aux choix du modèle}
 \begin{columns}[T,totalwidth=14.2cm]
-  \begin{column}{6.6cm}
-    \labelhead{CE QUE NOUS TRANSMETTONS}
-    \bigtext{Un jeu documenté, des variables de contexte et une cible rare dont les limites sont connues.}
+  \begin{column}{6.8cm}
+    \begin{tikzpicture}
+      \node[fill=surface, rounded corners=2pt, inner xsep=10pt, inner ysep=9pt,
+            text width=6.1cm, anchor=north west] (c1) {%
+        {\fontsize{9}{11}\selectfont\bfseries\color{trackgreen}CE QUE L'ANALYSE TRANSMET}\par\vspace{7pt}%
+        {\fontsize{11}{15.5}\selectfont\color{carbon}%
+        Une cible rare et stable ($\approx 6\,\%$), des écarts $> 2,5\times$ entre circuits, et deux leviers de contexte clés : la gomme et le trafic devant.}%
+      };
+      \fill[trackgreen] (c1.north west) rectangle ([yshift=-2pt]c1.north east);
+    \end{tikzpicture}
   \end{column}
   \begin{column}{6.8cm}
-    \labelhead{CE QUI MANQUE ENCORE}
-    \bigtext{Nous ne voyons ni l'usure réelle des pneus, ni les consignes des équipes, ni les incidents à venir.}
+    \begin{tikzpicture}
+      \node[fill=surface, rounded corners=2pt, inner xsep=10pt, inner ysep=9pt,
+            text width=6.1cm, anchor=north west] (c2) {%
+        {\fontsize{9}{11}\selectfont\bfseries\color{f1red}CE QUI RESTE INVISIBLE}\par\vspace{7pt}%
+        {\fontsize{11}{15.5}\selectfont\color{carbon}%
+        L'usure physique réelle des pneus, les consignes internes des équipes et les incidents ou neutralisations à venir.}%
+      };
+      \fill[f1red] (c2.north west) rectangle ([yshift=-2pt]c2.north east);
+    \end{tikzpicture}
   \end{column}
 \end{columns}
 \vfill

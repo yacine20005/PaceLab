@@ -94,14 +94,16 @@ pour la partie Data Analyst.
 
 **Intervenant :** Yanis MZYENE · **Slides 6 à 9**
 
-### Slide 6 — Ce que les 22 variables mesurent et leurs angles morts (`5:00–6:15`)
+### Slide 6 — 22 signaux causaux, trafic en piste et 3 angles morts (`5:00–6:15`)
 
 Merci. Dans `pit_risk_v1`, nous n'avions que 14 variables sans gommes ni écarts.
 Avec `pit_risk_v2`, nous montons à 22 signaux causaux : en plus du rythme récent,
 de l'âge depuis le dernier arrêt et de la météo, le modèle voit désormais la
 gomme déclarée (à 99,99 % non nulle), l'âge causal du train de pneus, l'écart à
-la voiture devant (médiane 2,08 secondes), l'écart au leader, le statut doublé
-et la variation d'écart sur le tour précédent.
+la voiture devant, l'écart au leader, le statut doublé et la variation d'écart
+sur le tour précédent. Le graphique de gauche montre la distribution de cet
+écart devant : la médiane est à 2,08 secondes, 25 % des tours se jouent sous
+0,85 seconde en zone DRS, tandis qu'un pic reste à 15 secondes ou plus en air libre.
 
 Malgré cet enrichissement, trois angles morts structurels subsistent : nous
 n'avons ni la dégradation physique ou température interne du pneu, ni une table
@@ -114,12 +116,13 @@ Sur les 92 728 tours observables, seulement 6,37 % sont positifs (3 078 arrêts
 distincts), avec 93,6 % de négatifs et aucun filtre rétrospectif « tours
 propres » qui fausserait l'évaluation en course.
 
-L'apport métier de `stints` saute aux yeux sur la prévalence par composé : sur
-l'ensemble 2023–2026, un relais en `HARD` ne s'arrête que sur 4,03 % des tours
-(plafonné vers 9 % même après 24 tours), contre 7,90 % en `MEDIUM` (montant à
-18,6 % à 27 tours) et 7,97 % en `SOFT` (dépassant déjà 10 % dès le 12e tour).
-Séparer les gommes redonne donc une vraie lisibilité mécanique aux fenêtres
-d'arrêt.
+L'apport métier de `stints` saute aux yeux sur les courbes du notebook
+(0 à 42 tours, tranches d'au moins 30 observations) : sur l'ensemble 2023–2026,
+un relais en `HARD` ne s'arrête que sur 4,03 % des tours (pic à 9,1 % à
+24 tours), contre 7,90 % en `MEDIUM` et 7,97 % en `SOFT`, qui dépassent déjà
+10 % dès 12–15 tours et montent vers 23–29 %. Sous pluie, la prévalence atteint
+10,3 % en `INTERMEDIATE` et 43,2 % en `WET`. Séparer les gommes redonne donc
+une vraie lisibilité mécanique aux fenêtres d'arrêt.
 
 ### Slide 8 — Asymétrie des contextes, gommes et drapeaux (`7:25–8:40`)
 
@@ -134,19 +137,21 @@ Par régime au moment de l'arrêt : 600 tombent sans neutralisation reconnue,
 sous SC déjà connue et 15 sous drapeau rouge. Une voiture de sécurité déclenchée
 après le tour $n$ reste par définition hors de portée causale.
 
-### Slide 9 — Fausses alertes et blocage du seuillage (`8:40–10:00`)
+### Slide 9 — Circuits extrêmes et origine des 2 238 fausses alertes (`8:40–10:00`)
 
-Au seuil F1, l'ajout de `stints` et `intervals` fait baisser les fausses
-alertes de 2 684 à 2 238 (-446). Mais leur structure reste révélatrice : 26,8 %
-précèdent un arrêt à $n+3$–$n+5$, tandis que 60,6 % ont un arrêt beaucoup plus
-tard (à $n+6$ et plus) et 10,8 % n'ont aucun arrêt futur. Les erreurs restent
-concentrées sur Monaco (292 fausses alertes, précision 7,0 %), Baku (245,
-13,4 %) et Montréal (192, 11,5 %).
+Sur le classement 2026 à gauche, la fréquence d'arrêt varie de plus de 2,5 fois
+selon le tracé, de 10,8 % à Monaco jusqu'à environ 4,1 % à Shanghai. Sans
+surprise, les erreurs restent concentrées sur des circuits pièges comme Monaco
+(292 fausses alertes, précision 7,0 %), Baku (245, 13,4 %) et Montréal (192,
+11,5 %).
 
-Même si l'objectif 30 % de précision passe cette fois sur 2026 (31,28 % de
-précision, 121/840 arrêts contre 75 en `v1`), l'objectif 50 % reste infaisable
-dès 2025. Je passe la parole à Yacine pour le bilan Data Science comparatif
-`v1 -> v2`.
+À droite, au seuil F1, l'ajout de `stints` et `intervals` fait baisser les
+fausses alertes de 2 684 à 2 238 (-446). Mais leur structure reste révélatrice :
+26,8 % précèdent un arrêt à $n+3$–$n+5$, tandis que 60,6 % ont un arrêt beaucoup
+plus tard (à $n+6$ et plus) et 10,8 % n'ont aucun arrêt futur. Même si
+l'objectif 30 % de précision passe cette fois sur 2026 (31,28 % de précision,
+121/840 arrêts contre 75 en `v1`), l'objectif 50 % reste infaisable dès 2025. Je
+passe la parole à Yacine pour le bilan Data Science comparatif `v1 -> v2`.
 
 ---
 
