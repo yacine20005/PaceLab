@@ -53,12 +53,8 @@
 \setlength{\leftmargini}{1.1em}
 
 \newcommand{\slidehead}[3]{%
-  \vspace*{-3pt}%
-  \noindent\begin{tikzpicture}[x=1mm,y=1mm]
-    \fill[f1red] (0,0) rectangle (35,0.9);
-    \fill[hairline] (36.5,0) rectangle (144,0.9);
-  \end{tikzpicture}\par\vspace{5pt}%
-  {\fontsize{8}{10}\selectfont\bfseries\color{f1red}#1}\hfill
+  \vspace*{-2pt}%
+  \noindent{\fontsize{8}{10}\selectfont\bfseries\color{f1red}#1}\hfill
   {\fontsize{8}{10}\selectfont\numfont\color{steel}#2 / 14}\par\vspace{5pt}%
   {\fontsize{19}{23}\selectfont\bfseries\color{carbon}#3}\par\vspace{10pt}%
 }
@@ -361,95 +357,195 @@
 \takeaway{Ces angles morts servent à interpréter les erreurs et à éviter de promettre une prédiction parfaite.}
 \end{frame}
 
-% 10 — Modèle
+% 10 — Modèles & protocole chronologique
 \begin{frame}[plain]
-\slidehead{03 \quad / \quad DATA SCIENTIST}{10}{5. Apprendre à classer les situations}
-\begin{columns}[T,totalwidth=14.2cm]
-  \begin{column}{6.6cm}
-    \labelhead{L'IDÉE}
-    \bigtext{À partir des exemples passés, le modèle attribue un score de risque à chaque situation.}
-  \end{column}
-  \begin{column}{6.8cm}
-    \labelhead{LA COMPARAISON}
-    \bigtext{Régression logistique, arbres et CatBoost sont comparés à une règle simple : le nombre de tours depuis le dernier arrêt.}
-  \end{column}
-\end{columns}
-\vfill
-\takeaway{Le score classe les voitures à surveiller ; son usage est évalué après la course, pas en direct.}
-\end{frame}
-
-% 11 — Séparation
-\begin{frame}[plain]
-\slidehead{03 \quad / \quad DATA SCIENTIST}{11}{Séparer apprentissage, choix et évaluation}
-\vspace{4mm}
+\slidehead{03 \quad / \quad DATA SCIENTIST}{10}{5. Modèles comparés et protocole chronologique}
 \begin{tikzpicture}[x=1mm,y=1mm]
-  \draw[hairline,line width=2pt,-{Stealth[length=2mm]}] (2,25) -- (139,25);
+  \draw[hairline,line width=1.8pt,-{Stealth[length=2mm]}] (2,16.5) -- (139,16.5);
   \foreach \x/\colour in {3/f1red,51/amber,99/trackgreen}{
-    \fill[\colour] (\x,23.5) circle (2mm);
+    \fill[\colour] (\x,16.5) circle (1.9mm);
   }
-  \node[anchor=north west,inner sep=0,text width=42mm] at (0,19) {%
-    \step{f1red}{2023 à 2024}{Apprendre}\par\vspace{5pt}
-    {\fontsize{10}{14}\selectfont Le modèle apprend sur les exemples historiques.}};
-  \node[anchor=north west,inner sep=0,text width=42mm] at (48,19) {%
-    \step{amber}{2025}{Choisir et régler}\par\vspace{5pt}
-    {\fontsize{10}{14}\selectfont Nous comparons les modèles et réglons les seuils.}};
-  \node[anchor=north west,inner sep=0,text width=42mm] at (96,19) {%
-    \step{trackgreen}{2026}{Évaluer}\par\vspace{5pt}
-    {\fontsize{10}{14}\selectfont Résultats sur une saison ultérieure.}};
-\end{tikzpicture}
-\vfill
-\takeaway{2026 avait déjà été examinée dans le projet : cette évaluation est exploratoire, pas un test indépendant vierge.}
-\end{frame}
-
-% 12 — Comparaison
-\begin{frame}[plain]
-\slidehead{03 \quad / \quad DATA SCIENTIST}{12}{6. Comparer, puis enrichir}
+  \node[anchor=north west,inner sep=0,text width=43mm] at (0,12.5) {%
+    {\fontsize{8.5}{10}\selectfont\numfont\color{f1red}2023–2024 (\numfont{42\,755} obs.)}\par\vspace{2pt}
+    {\fontsize{11.5}{14}\selectfont\bfseries Apprendre}\par\vspace{2pt}
+    {\fontsize{9.2}{12.2}\selectfont Entraînement des modèles, puis gel des poids.}};
+  \node[anchor=north west,inner sep=0,text width=43mm] at (48,12.5) {%
+    {\fontsize{8.5}{10}\selectfont\numfont\color{amber}2025 (\numfont{25\,264} obs.)}\par\vspace{2pt}
+    {\fontsize{11.5}{14}\selectfont\bfseries Choisir \& calibrer}\par\vspace{2pt}
+    {\fontsize{9.2}{12.2}\selectfont Sélection sur AP, calibration Platt et seuils.}};
+  \node[anchor=north west,inner sep=0,text width=43mm] at (96,12.5) {%
+    {\fontsize{8.5}{10}\selectfont\numfont\color{trackgreen}2026 (\numfont{24\,709} obs.)}\par\vspace{2pt}
+    {\fontsize{11.5}{14}\selectfont\bfseries Évaluer}\par\vspace{2pt}
+    {\fontsize{9.2}{12.2}\selectfont Test sans réentraîner le classifieur.}};
+\end{tikzpicture}\par\vspace{4mm}
 \begin{columns}[T,totalwidth=14.2cm]
-  \begin{column}{6.6cm}
-    \labelhead{CHOIX DU MODÈLE}
-    \bigtext{Comparer huit configurations sur 2025 avec l'\textit{average precision}, puis retenir CatBoost.}
+  \begin{column}{6.7cm}
+    \labelhead{MODÈLES TESTÉS (8 CONFIGURATIONS)}
+    {\fontsize{9.6}{13}\selectfont Régression logistique, arbres HistGradientBoosting et \textbf{CatBoost} (retenu sur 2025), comparés à une baseline âge du relais.}
   \end{column}
-  \begin{column}{6.8cm}
-    \labelhead{APPORT DES DONNÉES}
-    \bigtext{Comparer deux versions sur les mêmes données : 14 variables, puis 22 avec les pneus et les écarts.}
+  \begin{column}{6.7cm}
+    \labelhead{POURQUOI L'\textit{AVERAGE PRECISION} ?}
+    {\fontsize{9.6}{13}\selectfont Sur une cible rare (\numfont{6,37~\%}), l'AP mesure la qualité du classement en haut de liste, contrairement au taux de bonnes réponses.}
   \end{column}
 \end{columns}
 \vfill
-\takeaway{L'average precision évalue le classement : ce n'est pas le pourcentage de bonnes réponses.}
+\takeaway{2026 avait déjà été examinée dans le projet : cette évaluation reste exploratoire, pas un test vierge.}
 \end{frame}
 
-% 13 — Résultat
+% 11 — Apport v1 -> v2
 \begin{frame}[plain]
-\slidehead{03 \quad / \quad DATA SCIENTIST}{13}{Ce que les essais nous apprennent}
+\slidehead{03 \quad / \quad DATA SCIENTIST}{11}{6. Apport mesuré des pneus et écarts (\texttt{v1} $\rightarrow$ \texttt{v2})}
 \begin{columns}[T,totalwidth=14.2cm]
-  \begin{column}{6.6cm}
-    \labelhead{POUR LE TRI}
-    \bigtext{Sur 2026, l'\textit{average precision} de CatBoost passe de \textbf{0,163 à 0,180} avec les pneus et les écarts.}
+  \begin{column}{7.6cm}
+    \labelhead{AVERAGE PRECISION SUR 2026 (BASE \numfont{6,56~\%})}
+    \begin{tikzpicture}[x=1mm,y=1mm]
+      % Scale: 0.25 -> 55mm (w = ap * 220)
+      \foreach \y/\lbl/\w/\val/\col in {
+        27/{CatBoost \texttt{v2} (22 var. : stints + intervals)}/{39.6}/{0,180}/{trackgreen},
+        18/{CatBoost \texttt{v1} (14 var. sans gommes)}/{35.9}/{0,163}/{carbon},
+         9/{Baseline âge du relais}/{21.3}/{0,097}/{steel},
+         0/{Baseline constante}/{14.5}/{0,066}/{hairline!80!steel}%
+      }{
+        \node[anchor=south west, inner sep=0, font=\fontsize{8.5}{10.5}\selectfont\bfseries\color{carbon}] at (0,\y+4.1) {\lbl};
+        \fill[surface] (0,\y) rectangle (55,\y+3.5);
+        \fill[\col] (0,\y) rectangle (\w,\y+3.5);
+        \node[anchor=west, inner sep=0, font=\fontsize{8.8}{10.5}\selectfont\numfont\color{carbon}] at (\w+1.6,\y+1.75) {\val};
+      }
+    \end{tikzpicture}
   \end{column}
-  \begin{column}{6.8cm}
-    \labelhead{POUR LES ALERTES}
-    \bigtext{Seuil fixé sur 2025, 15 alertes max. par course : le rejeu chronologique retrouve \textbf{37 des 840 arrêts observables} en 2026.}
+  \begin{column}{6.0cm}
+    \labelhead{CE QUE CHANGE \texttt{v2}}
+    {\fontsize{9.6}{13}\selectfont
+    \begin{itemize}\setlength{\itemsep}{5pt}
+      \item \textbf{+10,4~\% d'AP :} CatBoost \texttt{v2} creuse l'écart sur \texttt{v1} et double presque la baseline âge.
+      \item \textbf{-446 fausses alertes} au seuil F1 (\numfont{2\,684} $\rightarrow$ \numfont{2\,238}), précision \numfont{17,4~\%} $\rightarrow$ \numfont{18,5~\%}.
+      \item \textbf{Même protocole :} modèle figé sur 2023–2024, réglages appris uniquement sur 2025.
+    \end{itemize}}
   \end{column}
 \end{columns}
 \vfill
-\takeaway{Le classement s'améliore, mais une alarme automatique fiable reste à démontrer.}
+\takeaway{Ajouter gommes et trafic devant améliore nettement le tri, sur exactement les mêmes courses.}
 \end{frame}
 
-% 14 — Conclusion
+% 12 — Tri Top-3 causal & calibration Platt
 \begin{frame}[plain]
-\slidehead{BILAN \quad / \quad LES TROIS RÔLES}{14}{Ce que nous avons construit}
+\slidehead{03 \quad / \quad DATA SCIENTIST}{12}{Un score utile pour trier la grille (Top-3 causal)}
 \begin{columns}[T,totalwidth=14.2cm]
-  \begin{column}{6.6cm}
-    \labelhead{LE LIVRABLE}
-    \bigtext{Une chaîne reproductible : données collectées, jeu préparé, analyse et modèles évalués.}
+  \begin{column}{7.4cm}
+    \labelhead{TOP-3 CAUSAL (556 CHECKPOINTS 2026)}
+    \begin{tikzpicture}[x=1mm,y=1mm]
+      % Scale: 100% -> 52mm (w = pct * 0.52)
+      \foreach \y/\lbl/\w/\val/\col in {
+        27/{CatBoost \texttt{v2} (0 ex-æquo frontière)}/{34.5}/{66,4~\%}/{trackgreen},
+        18/{CatBoost \texttt{v1} (14 var.)}/{32.8}/{63,0~\%}/{steel},
+         9/{Baseline âge seul (453 ex-æquo moyennés)}/{28.5}/{54,8~\%}/{carbon},
+         0/{Âge $\times$ circuit}/{24.6}/{47,4~\%}/{hairline!80!steel}%
+      }{
+        \node[anchor=south west, inner sep=0, font=\fontsize{8.5}{10.5}\selectfont\bfseries\color{carbon}] at (0,\y+4.1) {\lbl};
+        \fill[surface] (0,\y) rectangle (52,\y+3.5);
+        \fill[\col] (0,\y) rectangle (\w,\y+3.5);
+        \node[anchor=west, inner sep=0, font=\fontsize{8.8}{10.5}\selectfont\numfont\color{carbon}] at (\w+1.5,\y+1.75) {\val};
+      }
+    \end{tikzpicture}
   \end{column}
-  \begin{column}{6.8cm}
-    \labelhead{LA SUITE}
-    \bigtext{Tester sur de nouvelles courses et vérifier les délais de publication avant d'envisager un usage en direct.}
+  \begin{column}{6.2cm}
+    \begin{tikzpicture}
+      \node[fill=surface, rounded corners=2pt, inner xsep=9pt, inner ysep=6.5pt,
+            text width=5.5cm, anchor=north west] (t3) {%
+        {\fontsize{9}{11}\selectfont\bfseries\color{trackgreen}CE QUE ÇA APPORTE}\par\vspace{4pt}%
+        {\fontsize{9.0}{12.0}\selectfont\color{carbon}
+        \begin{itemize}\setlength{\itemsep}{3.5pt}
+          \item \textbf{Replay causal :} classer à chaque tour les 3 voitures les plus à risque (tours terminés).
+          \item \textbf{Gain net :} \textbf{+11,6 pts} vs âge seul ; \textbf{\numfont{338 / 840}} arrêts (\numfont{40,2~\%}) vus.
+          \item \textbf{Platt (2025) :} recalage léger des probas (\texttt{Brier 0,0582} vs \texttt{0,0604}), tri inchangé.
+        \end{itemize}}%
+      };
+      \fill[trackgreen] (t3.north west) rectangle ([yshift=-1.8pt]t3.north east);
+    \end{tikzpicture}
   \end{column}
 \end{columns}
 \vfill
-\takeaway{PaceLab est aujourd'hui un outil d'analyse rétrospective, pas un système autonome de stratégie.}
+\takeaway{Sans alarme automatique, le score Top-3 aide déjà un ingénieur à prioriser les voitures à surveiller.}
+\end{frame}
+
+% 13 — Échec des alertes sous budget
+\begin{frame}[plain]
+\slidehead{03 \quad / \quad DATA SCIENTIST}{13}{L'alerte automatique sous budget échoue}
+\begin{columns}[T,totalwidth=14.2cm]
+  \begin{column}{7.2cm}
+    \labelhead{RAPPEL DES 840 ARRÊTS 2026 (\texttt{v2})}
+    \begin{tikzpicture}[x=1mm,y=1mm]
+      % Scale: 40% -> 52mm (w = pct * 1.3)
+      \foreach \y/\lbl/\w/\val/\sub/\col in {
+        26/{Seuil F1 sans budget (référence)}/{45.6}/{35,1~\%}/{\numfont{295/840} $\cdot$ \numfont{2\,238} fausses alertes}/{steel},
+        13/{Budget moyen $\le$ 15/GP (sans cap)}/{8.5}/{6,5~\%}/{\numfont{55/840} $\cdot$ \numfont{16/22} courses $>$ 15 alertes}/{amber},
+         0/{Plafond strict 15/GP (seuil \numfont{0,253})}/{5.7}/{4,4~\%}/{\numfont{37/840} $\cdot$ précision \numfont{15,6~\%}}/{f1red}%
+      }{
+        \node[anchor=south west, inner sep=0, font=\fontsize{8.5}{10.5}\selectfont\bfseries\color{carbon}] at (0,\y+3.8) {\lbl};
+        \fill[surface] (0,\y) rectangle (52,\y+3.3);
+        \fill[\col] (0,\y) rectangle (\w,\y+3.3);
+        \node[anchor=west, inner sep=0, font=\fontsize{8.8}{10.5}\selectfont\numfont\color{carbon}] at (\w+1.5,\y+1.65) {\val};
+        \node[anchor=north west, inner sep=0, font=\fontsize{7.8}{9.5}\selectfont\color{steel}] at (0,\y-0.9) {\sub};
+      }
+    \end{tikzpicture}
+  \end{column}
+  \begin{column}{6.4cm}
+    \begin{tikzpicture}
+      \node[fill=surface, rounded corners=2pt, inner xsep=9pt, inner ysep=7pt,
+            text width=5.7cm, anchor=north west] (v) {%
+        {\fontsize{9}{11}\selectfont\bfseries\color{f1red}VERDICT PRODUIT}\par\vspace{5pt}%
+        {\fontsize{9.5}{12.8}\selectfont\color{carbon}
+        \begin{itemize}\setlength{\itemsep}{5pt}
+          \item \textbf{Rappel bloqué :} sous budget réaliste, \numfont{93~\%} à \numfont{96~\%} des arrêts restent manqués.
+          \item \textbf{Objectif 50~\%} de précision irréalisable dès 2025 (max \numfont{37,3~\%}).
+          \item \textbf{Plafond structurel :} sans consignes d'équipe ni SC future, l'alarme binaire ne suffit pas.
+        \end{itemize}}%
+      };
+      \fill[f1red] (v.north west) rectangle ([yshift=-1.8pt]v.north east);
+    \end{tikzpicture}
+  \end{column}
+\end{columns}
+\vfill
+\takeaway{Même enrichi avec pneus et écarts, un déclencheur binaire autonome reste non viable.}
+\end{frame}
+
+% 14 — Bilan & suite
+\begin{frame}[plain]
+\slidehead{BILAN \quad / \quad LES TROIS RÔLES}{14}{Bilan : ce que PaceLab prouve et la suite}
+\begin{columns}[T,totalwidth=14.2cm]
+  \begin{column}{6.8cm}
+    \begin{tikzpicture}
+      \node[fill=surface, rounded corners=2pt, inner xsep=9pt, inner ysep=7.5pt,
+            text width=6.1cm, anchor=north west] (b1) {%
+        {\fontsize{9}{11}\selectfont\bfseries\color{trackgreen}CE QUE PACELAB PROUVE}\par\vspace{5pt}%
+        {\fontsize{9.6}{13}\selectfont\color{carbon}
+        \begin{itemize}\setlength{\itemsep}{5pt}
+          \item \textbf{Pipeline causal reproductible :} \numfont{86} GP, \numfont{92\,728} tours, 22 features Parquet sans fuite \textit{event time}.
+          \item \textbf{Gain réel au tri :} AP \numfont{0,163} $\rightarrow$ \numfont{0,180} et Top-3 à \numfont{66,4~\%} (\textbf{+11,6 pts} vs âge).
+          \item \textbf{Lucidité produit :} l'alerte binaire plafonne à \numfont{4,4~\%}–\numfont{6,5~\%} sous budget.
+        \end{itemize}}%
+      };
+      \fill[trackgreen] (b1.north west) rectangle ([yshift=-2pt]b1.north east);
+    \end{tikzpicture}
+  \end{column}
+  \begin{column}{6.8cm}
+    \begin{tikzpicture}
+      \node[fill=surface, rounded corners=2pt, inner xsep=9pt, inner ysep=7.5pt,
+            text width=6.1cm, anchor=north west] (b2) {%
+        {\fontsize{9}{11}\selectfont\bfseries\color{f1red}CE QU'IL MANQUE POUR LE MURET}\par\vspace{5pt}%
+        {\fontsize{9.6}{13}\selectfont\color{carbon}
+        \begin{itemize}\setlength{\itemsep}{5pt}
+          \item \textbf{Courses inédites} pour conduire une évaluation indépendante vierge.
+          \item \textbf{Tours nominaux \& trafic arrière} pour simuler la sortie des stands (\textit{undercut}).
+          \item \textbf{Latences OpenF1} à valider avant toute exploitation en direct.
+        \end{itemize}}%
+      };
+      \fill[f1red] (b2.north west) rectangle ([yshift=-2pt]b2.north east);
+    \end{tikzpicture}
+  \end{column}
+\end{columns}
+\vfill
+\takeaway{Oui à un score calibré pour aider un ingénieur à trier la grille ; non à une alarme autonome.}
 \end{frame}
 
 \end{document}
