@@ -173,52 +173,89 @@ retenu de leurs résultats.
 
 ## 3. Data Scientist — modéliser et évaluer
 
+**Fil conducteur :** apprendre sur le passé → comparer à des règles simples →
+enrichir les données → tester le classement → vérifier les limites des alertes
+→ conclure.
+
 ### Slide 10 — Modèles comparés et protocole chronologique (10:00–11:00)
 
-- Enchaîner depuis Yanis : transformer les 22 signaux causaux de `pit_risk_v2` en un score de risque.
-- Expliquer le découpage chronologique strict sans mélange aléatoire : entraîner sur le passé, choisir/régler sur l'année suivante, évaluer après sans réentraîner.
-  *(Repères : train 2023–2024 = 42 755 obs. ; validation/seuils 2025 = 25 264 obs. ; évaluation 2026 = 24 709 obs., 840 arrêts observables)*
-- Présenter les modèles comparés et la métrique de sélection : *Average Precision* plutôt que l'accuracy à cause de la rareté.
-  *(8 configs testées sur 2025 : LogReg, HistGradientBoosting, CatBoost vs baseline âge du relais ; cible positive = 6,37 %)*
-- Rappeler la limite méthodologique : 2026 avait déjà été regardée dans le projet $\rightarrow$ résultats exploratoires, pas un test vierge.
+**Repère :** frise chronologique → modèles → règle simple → critère de choix.
+
+- **Transition :** merci Yanis. Mon rôle : construire un score du risque
+  d'arrêt dans les deux prochains tours.
+- **Frise :** entraînement sur 2023–2024 ; choix du modèle et réglage des seuils
+  sur 2025 ; évaluation sur 2026 sans réentraîner. Comme 2026 avait déjà été
+  examinée, cette évaluation reste exploratoire.
+- **Comparaison :** plusieurs modèles, dont CatBoost, face à une règle simple :
+  fréquence historique d'arrêt selon les tours depuis le dernier arrêt,
+  regroupés par tranches de trois.
+- **Choix :** l'average precision récompense un classement qui place les
+  situations suivies d'un arrêt en haut de liste. CatBoost est retenu sur 2025.
+  Voyons l'effet de l'ajout de données.
 
 ### Slide 11 — Apport mesuré des pneus et écarts `v1 -> v2` (11:00–12:00)
 
-- Annoncer le modèle retenu sur 2025 : CatBoost.
-  *(CatBoost : 200 arbres, profondeur 5, learning rate 0,03, L2 = 5)*
-- Comparer `v1` (14 variables) et `v2` (22 variables : ajout `stints` + `intervals`) à protocole strictement identique.
-  *(AP 2026 : 0,163 → 0,180 soit +10,4 % relatifs, vs 0,097 âge seul et 0,066 constante)*
-- Montrer l'effet concret sur les fausses alertes au seuil F1 réglé sur 2025.
-  *(Seuil F1 = 0,1863 ; fausses alertes : 2 684 → 2 238, soit -446 ; précision 17,4 % → 18,5 %)*
+**Repère :** deux versions → barres à gauche → fausses alertes à droite.
+
+- **Deux versions :** 14 variables au départ, puis 22 avec notamment les pneus
+  et les écarts. Comparaison sur les mêmes situations de 2026.
+- **À gauche :** l'average precision passe de **0,163 à 0,180**, contre
+  **0,097** pour la règle simple. Le classement s'améliore dans cet essai ;
+  ces chiffres ne sont pas des pourcentages d'arrêts détectés.
+- **À droite :** avec un seuil choisi sur 2025, les fausses alertes passent de
+  **2 684 à 2 238**. Elles restent nombreuses : le score serait-il plus utile
+  pour trier les voitures que pour déclencher une alerte ?
 
 ### Slide 12 — Un score utile pour trier la grille : Top-3 causal (12:00–13:05)
 
-- Recadrer le cas d'usage : non pas décider d'un arrêt, mais trier à chaque tour les 3 voitures les plus à risque (replay en *event time* sur les tours déjà terminés).
-- Donner le résultat Top-3 face aux baselines et l'apport `v1 -> v2`.
-  *(Hit-Rate sur 556 checkpoints avec positif futur : 66,4 % en v2 vs 63,0 % en v1, 54,8 % âge seul et 47,4 % âge × circuit ; 0 ex-æquo frontière pour CatBoost vs 453 pour l'âge)*
-- Souligner l'écart et la couverture en replay déterministe.
-  *(Gain : +11,6 pts vs âge, IC 95 % [+6,1 ; +17,8] ; 338 / 840 arrêts = 40,2 % vus dans le Top-3)*
-- Mentionner brièvement la calibration Platt apprise sur 2025 : léger réalignement des probabilités sans changer l'ordre du tri.
-  *(Brier 2026 : 0,0582 Platt vs 0,0604 âge, gain bootstrap +0,0022)*
+**Repère :** principe du Top-3 → lecture du graphique → calibration.
+
+- **Principe :** rejouer les courses après coup et, à différents moments,
+  retenir les trois voitures aux scores les plus élevés, avec uniquement des
+  tours déjà terminés à cet instant.
+- **Résultat :** lorsqu'au moins une candidate a un arrêt futur observable,
+  le Top-3 de CatBoost en contient au moins une dans **66,4 %** des cas, contre
+  **54,8 %** pour la règle simple. Les ex-æquo à la frontière sont moyennés.
+  Ce n'est pas le pourcentage de tous les arrêts retrouvés.
+- **Calibration :** Platt ajuste les probabilités sur 2025 sans modifier leur
+  ordre. Reste à voir si l'on peut en faire des alertes.
 
 ### Slide 13 — L'alerte automatique sous budget échoue (13:05–14:05)
 
-- Poser le contraste : bon pour trier, mais insuffisant en alarme binaire autonome dès qu'on impose un budget réaliste (max 15 alertes/course, 1 par pilote/segment).
-- Lire la chute du rappel entre le seuil F1 libre et les deux règles sous budget.
-  *(Seuil F1 libre : 35,1 % rappel = 295/840 mais 2 238 fausses alertes ; budget moyen ≤ 15/GP sans cap : 6,5 % = 55/840 et 16/22 GP > 15 ; plafond strict 15/GP seuil 0,253 : 4,4 % = 37/840, précision 15,6 %)*
-- Préciser que l'objectif 50 % de précision est irréalisable dès 2025, et conclure sur le plafond structurel.
-  *(Max précision 2025 avec ≥ 100 alertes = 37,3 % ; manque consignes d'équipe et SC/VSC futures → 93 % à 96 % d'arrêts manqués sous budget)*
+**Repère :** sans budget → budget moyen → plafond strict → verdict.
+
+- **Sans budget :** le seuil choisi sur 2025 retrouve **295 arrêts sur 840**
+  en 2026, mais produit **2 238 fausses alertes**.
+- **Budget moyen :** seuil réglé sur 2025 pour 15 alertes par course en moyenne ;
+  **55 arrêts retrouvés** en 2026. Sans plafond strict, **16 courses sur 22**
+  dépassent 15 alertes.
+- **Plafond strict :** maximum 15 alertes par course, chronologiquement, et une
+  seule par pilote tant qu'aucun nouvel arrêt n'a été observé : **37 arrêts
+  retrouvés sur 840**.
+- **Verdict :** cette politique ne suffit pas pour une alarme automatique
+  fiable, même si le score aide à classer.
 
 ### Slide 14 — Bilan et perspectives (14:05–15:00)
 
-- Résumer les 3 acquis prouvés (pipeline causal PySpark, gain réel au tri `v1 -> v2`, lucidité sur l'échec des alertes).
-  *(86 GP, 92 728 obs., AP 0,180, Top-3 66,4 %, alertes sous budget 4,4 %–6,5 %)*
-- Lister les 3 prérequis avant tout usage sur le muret ou en direct.
-  *(Courses inédites pour test vierge ; table de tours nominaux + simulation trafic sortie des stands / undercut ; validation latences OpenF1)*
-- Conclure sur la phrase verdict et ouvrir les questions.
+**Repère :** ce qu'on a construit → ce qu'on a appris → ce qu'il reste à faire.
+
+- **Bilan :** pipeline respectant l'ordre des événements, analyse des données,
+  puis comparaison de modèles. Les pneus et les écarts améliorent le tri,
+  mais les alertes restent trop peu fiables.
+- **Suite :** tester sur des courses inédites, vérifier les heures de
+  publication et compléter les informations pour simuler une sortie des
+  stands. Ce n'est ni un outil validé en direct ni une preuve d'undercut.
+- **Conclusion :** PaceLab est une première étude pour prioriser les voitures
+  à surveiller, pas un système qui décide quand s'arrêter. Merci pour votre
+  attention.
 
 ### Si le jury demande (anti-sèche)
 
+- **Concrètement, comment les baselines sont-elles ajustées ?**
+  - *Constante :* même probabilité partout, égale à la proportion d'arrêts observés dans les labels d'entraînement 2023–2024.
+  - *Âge (`pit_hazard`) :* regrouper les exemples par tranches `0–2`, `3–5`, etc. de tours depuis le dernier arrêt. Pour chaque tranche, calculer la proportion de labels positifs, puis la lisser vers la proportion globale d'entraînement : `(positifs de la tranche + 20 × proportion globale) / (nombre d'exemples + 20)`. Les 20 représentent un a priori équivalent à 20 exemples ; si une tranche manque, utiliser la proportion globale.
+  - *Circuit × âge :* même calcul par couple circuit/tranche ; si ce couple n'existe pas dans l'entraînement, revenir à la baseline âge.
+  - Les taux sont appris sur 2023–2024, jamais sur 2026. Les seuils binaires sont choisis sur 2025 selon la mesure visée ; le Top-3 trie les scores sans seuil.
 - **Optimisation d'hyperparamètres (`RandomizedSearchCV` ?) :** Non — pas de k-fold aléatoire qui mélangerait passé et futur. Grille manuelle volontairement bornée de **8 configs** (`LogReg` C=0,1/1,0 ; `HGB` leaves=7/15 ; `CatBoost` depth=3/5 × lr=0,03/0,08, 200 arbres, L2=5) sur split chronologique strict.
 - **Platt & score de Brier (à quoi ça sert / pourquoi le graphique sautait ?) :**
   - *Brier* = erreur quadratique moyenne entre proba prédite et réalité $0/1$ (plus bas = mieux).

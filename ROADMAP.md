@@ -93,6 +93,8 @@ case n'est cochée que lorsque le résultat correspondant a été vérifié.
   ainsi que les chiffres ajoutés. Clarifier la censure et le replay d'alertes,
   illustrer les profils de pneus et le découpage chronologique, puis préciser la
   comparaison des versions, simplifier les explications après relecture et
-  expliquer oralement ce qu'est Parquet et pourquoi il a été choisi.
+  expliquer oralement ce qu'est Parquet et pourquoi il a été choisi, puis
+  préciser les données et le lissage utilisés pour ajuster les baselines et
+  structurer les notes du Data Scientist selon le déroulement des slides.
 - [ ] Répéter la soutenance à trois voix avec chronomètre (noms complétés :
   Julian HOLIVE, Yanis MZYENE et Yacine Hamadouche).

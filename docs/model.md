@@ -33,10 +33,25 @@ de tours nominaux.
   (résumé de la courbe précision-rappel), puis seuil maximisant F1.
 - **Évaluation :** 24 709 sources de 2026, avec 1 620 positifs (6,56 %).
 
-Les baselines sont une probabilité constante et une fréquence d'arrêt lissée
-par tranches de trois tours depuis le dernier arrêt. Huit configurations
-Logistic Regression, HGB et CatBoost sont comparées sur `pit_risk_v2`. CatBoost,
-CatBoost, 200 arbres, profondeur 5, taux 0,03 et régularisation L2 5, est
+Les baselines sont des fréquences ajustées uniquement sur les labels
+observables de 2023–2024, pas des modèles entraînés avec les 22 variables :
+
+- **Constante :** chaque source reçoit la prévalence positive globale du train.
+- **Âge (`pit_hazard`) :** les sources sont groupées par tranches de trois tours
+  depuis le dernier arrêt (`0–2`, `3–5`, etc.). Pour chaque tranche, le taux
+  positif est lissé vers la prévalence globale :
+  `(positifs + 20 × prévalence_train) / (effectif + 20)`. Les 20 équivalent à
+  des observations a priori ; une tranche absente utilise la prévalence globale.
+- **Circuit × âge :** même calcul par circuit et tranche, lissé vers la
+  prévalence globale ; une combinaison absente retombe sur la baseline âge.
+
+Pour les comparaisons binaires, les seuils sont ensuite choisis sur 2025 selon
+la règle évaluée (F1 ou budget). Le Top-3 classe directement les scores et n'a
+pas de seuil.
+
+Huit configurations Logistic Regression, HGB et CatBoost sont comparées sur
+`pit_risk_v2`. CatBoost (200 arbres, profondeur 5, taux 0,03 et régularisation
+L2 5) est
 sélectionné sur 2025 : average precision **0,1798** (contre `0,1632` en `v1` et
 `0,0937` pour la baseline lissée). Le modèle reste entraîné sur 2023–2024 ; il
 n'est pas réentraîné sur sa validation.
