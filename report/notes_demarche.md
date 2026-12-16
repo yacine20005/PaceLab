@@ -5,12 +5,11 @@ La [fiche Q&A](qa_soutenance.md) apporte les détails techniques ; ses
 références aux annexes concernent la présentation détaillée d'origine.
 La présentation prévoit **15 minutes**, réparties entre trois personnes.
 Les durées sont des repères : une répétition chronométrée reste nécessaire.
-Les noms des deux collègues seront ajoutés ultérieurement.
 
 | Intervention | Rôle | Slides | Temps visé |
 |---|---|---:|---:|
-| 1 | Data Engineer — collègue 1 | 1 à 5 | 0:00–5:00 |
-| 2 | Data Analyst — collègue 2 | 6 à 9 | 5:00–10:00 |
+| 1 | Data Engineer — Julian HOLIVE | 1 à 5 | 0:00–5:00 |
+| 2 | Data Analyst — Yanis MZYENE | 6 à 9 | 5:00–10:00 |
 | 3 | Data Scientist — Yacine Hamadouche | 10 à 14 | 10:00–15:00 |
 
 ---
@@ -24,7 +23,7 @@ risque d'arrêt aux stands. Voici comment nous sommes passés des données
 brutes à un modèle.
 
 Nous avons réparti le travail en trois rôles : je vais présenter la collecte et
-la préparation des données ; mon collègue expliquera l'analyse ; Yacine
+la préparation des données ; Yanis expliquera l'analyse ; Yacine
 terminera par le modèle, son évaluation et les limites du projet.
 
 ### Slide 2 — Notre point de départ (0:35–1:25)
@@ -88,7 +87,7 @@ Nous avons écrit 17 tests unitaires et des contrôles Spark sur des exemples
 synthétiques, notamment pour vérifier que certains événements futurs ne
 changent pas les variables du tour étudié. Cela vérifie l'ordre des événements,
 mais pas le délai réel de publication par OpenF1. Je passe maintenant la parole
-au Data Analyst, qui va expliquer ce que nous avons appris en explorant ce jeu.
+à Yanis, qui va expliquer ce que nous avons appris en explorant ce jeu.
 
 ---
 

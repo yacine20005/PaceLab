@@ -5,19 +5,18 @@ Ce script est aligné slide par slide sur [la présentation](presentation.pdf)
 l'anticipation du risque d'arrêt aux stands en Formule 1 (2023–2026) sur le
 jeu enrichi `pit_risk_v2` (`stints` + `intervals` causaux). Le débit visé est
 d'environ **120 mots par minute**, soit **550 à 650 mots par intervenant**.
-Compléter les crochets `[Prénom Nom]` avant la répétition.
 
 | Bloc | Rôle | Intervenant | Slides | Minutage | Cible mots |
 |---|---|---|---:|---|---:|
-| 1 | Data Engineer | Collègue 1 (`[Prénom Nom]`) | 1–5 | 0:00–5:00 | ~600 |
-| 2 | Data Analyst | Collègue 2 (`[Prénom Nom]`) | 6–9 | 5:00–10:00 | ~600 |
+| 1 | Data Engineer | Julian HOLIVE | 1–5 | 0:00–5:00 | ~600 |
+| 2 | Data Analyst | Yanis MZYENE | 6–9 | 5:00–10:00 | ~600 |
 | 3 | Data Scientist | Yacine Hamadouche | 10–14 | 10:00–15:00 | ~600 |
 
 ---
 
 ## Bloc 1 — Data Engineer (`0:00–5:00`)
 
-**Intervenant :** Collègue 1 (`[Prénom Nom]`) · **Slides 1 à 5**
+**Intervenant :** Julian HOLIVE · **Slides 1 à 5**
 
 ### Slide 1 — Titre et organisation (`0:00–0:25`)
 
@@ -25,8 +24,8 @@ Bonjour à toutes et à tous. Nous vous présentons PaceLab, un projet
 d'ingénierie, d'analyse et de modélisation dédié au risque d'arrêt aux stands en
 Formule 1 sur les données publiques OpenF1. Notre présentation dure 15 minutes en
 trois interventions de 5 minutes : je couvre d'abord le Data Engineering sur
-l'architecture, la causalité et l'enrichissement `stints`/`intervals`, mon
-collègue poursuivra en Data Analytics sur les gommes, les écarts et les
+l'architecture, la causalité et l'enrichissement `stints`/`intervals`, Yanis
+poursuivra en Data Analytics sur les gommes, les écarts et les
 erreurs, puis Yacine conclura en Data Science sur la comparaison `v1 -> v2`,
 la calibration et les politiques de surveillance.
 
@@ -86,14 +85,14 @@ Le pipeline `pit_risk_v2` est vérifié par 17 tests unitaires (y compris les
 retries 429/404 et le parseur d'écarts `+N LAP`) et par des contrôles Spark
 sur données synthétiques : les arrêts, la météo, `stints` et `intervals` futurs
 ne changent pas les variables du tour source testé. La causalité est vérifiée
-en temps événementiel, pas en temps de publication ; je passe la parole au
-Data Analyst.
+en temps événementiel, pas en temps de publication ; je passe la parole à Yanis
+pour la partie Data Analyst.
 
 ---
 
 ## Bloc 2 — Data Analyst (`5:00–10:00`)
 
-**Intervenant :** Collègue 2 (`[Prénom Nom]`) · **Slides 6 à 9**
+**Intervenant :** Yanis MZYENE · **Slides 6 à 9**
 
 ### Slide 6 — Ce que les 22 variables mesurent et leurs angles morts (`5:00–6:15`)
 

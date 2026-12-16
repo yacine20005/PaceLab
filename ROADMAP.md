@@ -93,5 +93,5 @@ case n'est cochée que lorsque le résultat correspondant a été vérifié.
   ainsi que les chiffres ajoutés. Clarifier la censure et le replay d'alertes,
   illustrer les profils de pneus et le découpage chronologique, puis préciser la
   comparaison des versions et simplifier les explications après relecture.
-- [ ] Répéter la soutenance à trois voix avec chronomètre et compléter les
-  noms des deux collègues.
+- [ ] Répéter la soutenance à trois voix avec chronomètre (noms complétés :
+  Julian HOLIVE, Yanis MZYENE et Yacine Hamadouche).

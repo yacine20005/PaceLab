@@ -10,14 +10,31 @@
 \usetikzlibrary{arrows.meta,positioning}
 
 % Fonts verified locally with fc-list
-\setsansfont[
-  UprightFont=* Regular,
-  BoldFont=* Demi Bold,
-  ItalicFont=* Italic,
-  BoldItalicFont=* Demi Bold Italic
-]{Avenir Next}
-\newfontfamily\numfont{DIN Alternate Bold}
-\setmonofont[Scale=0.84]{Menlo}
+\IfFontExistsTF{Avenir Next}{%
+  \setsansfont[
+    UprightFont=* Regular,
+    BoldFont=* Demi Bold,
+    ItalicFont=* Italic,
+    BoldItalicFont=* Demi Bold Italic
+  ]{Avenir Next}%
+}{%
+  \setsansfont[
+    UprightFont=Segoe UI,
+    BoldFont=Segoe UI Semibold,
+    ItalicFont=Segoe UI Italic,
+    BoldItalicFont=Segoe UI Semibold Italic
+  ]{Segoe UI}%
+}
+\IfFontExistsTF{DIN Alternate Bold}{%
+  \newfontfamily\numfont{DIN Alternate Bold}%
+}{%
+  \newfontfamily\numfont{Segoe UI Bold}%
+}
+\IfFontExistsTF{Menlo}{%
+  \setmonofont[Scale=0.84]{Menlo}%
+}{%
+  \setmonofont[Scale=0.86]{Consolas}%
+}
 
 % Palette: F1 Pitwall Editorial (restrained, light slides + dark hero cover)
 \definecolor{carbon}{HTML}{111317}
@@ -111,7 +128,7 @@
             text width=3.9cm, anchor=north west] (s1) {%
         {\fontsize{7.5}{9}\selectfont\bfseries\color{f1red}SECTEUR 1 \quad 0--5 MIN}\\[3pt]
         {\fontsize{10.5}{13}\selectfont\bfseries\color{white}Data Engineer}\\[2pt]
-        {\fontsize{8.5}{11}\selectfont\color{hairline}Collègue 1}\\
+        {\fontsize{8.5}{11}\selectfont\color{hairline}Julian HOLIVE}\\
         {\fontsize{7.8}{10.5}\selectfont\color{steel}Collecte, causalité \& contrôles}%
       };
       \fill[f1red] (s1.north west) rectangle ([yshift=-1.6pt]s1.north east);
@@ -123,7 +140,7 @@
             text width=3.9cm, anchor=north west] (s2) {%
         {\fontsize{7.5}{9}\selectfont\bfseries\color{amber}SECTEUR 2 \quad 5--10 MIN}\\[3pt]
         {\fontsize{10.5}{13}\selectfont\bfseries\color{white}Data Analyst}\\[2pt]
-        {\fontsize{8.5}{11}\selectfont\color{hairline}Collègue 2}\\
+        {\fontsize{8.5}{11}\selectfont\color{hairline}Yanis MZYENE}\\
         {\fontsize{7.8}{10.5}\selectfont\color{steel}Gommes, contextes \& erreurs}%
       };
       \fill[amber] (s2.north west) rectangle ([yshift=-1.6pt]s2.north east);

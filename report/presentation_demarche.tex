@@ -6,13 +6,26 @@
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta}
 
-\setsansfont[
-  UprightFont=* Regular,
-  BoldFont=* Demi Bold,
-  ItalicFont=* Italic,
-  BoldItalicFont=* Demi Bold Italic
-]{Avenir Next}
-\newfontfamily\numfont{DIN Alternate Bold}
+\IfFontExistsTF{Avenir Next}{%
+  \setsansfont[
+    UprightFont=* Regular,
+    BoldFont=* Demi Bold,
+    ItalicFont=* Italic,
+    BoldItalicFont=* Demi Bold Italic
+  ]{Avenir Next}%
+}{%
+  \setsansfont[
+    UprightFont=Segoe UI,
+    BoldFont=Segoe UI Semibold,
+    ItalicFont=Segoe UI Italic,
+    BoldItalicFont=Segoe UI Semibold Italic
+  ]{Segoe UI}%
+}
+\IfFontExistsTF{DIN Alternate Bold}{%
+  \newfontfamily\numfont{DIN Alternate Bold}%
+}{%
+  \newfontfamily\numfont{Segoe UI Bold}%
+}
 
 \definecolor{carbon}{HTML}{111317}
 \definecolor{carbonsoft}{HTML}{1C2027}
@@ -73,12 +86,12 @@
   \begin{column}{4.4cm}
     {\fontsize{9}{12}\selectfont\bfseries\color{f1red}01 \quad CONSTRUIRE}\par
     {\fontsize{11}{15}\selectfont\color{white}Data Engineer}\par
-    {\fontsize{9}{12}\selectfont\color{hairline}Collègue 1}
+    {\fontsize{9}{12}\selectfont\color{hairline}Julian HOLIVE}
   \end{column}
   \begin{column}{4.4cm}
     {\fontsize{9}{12}\selectfont\bfseries\color{amber}02 \quad COMPRENDRE}\par
     {\fontsize{11}{15}\selectfont\color{white}Data Analyst}\par
-    {\fontsize{9}{12}\selectfont\color{hairline}Collègue 2}
+    {\fontsize{9}{12}\selectfont\color{hairline}Yanis MZYENE}
   \end{column}
   \begin{column}{4.4cm}
     {\fontsize{9}{12}\selectfont\bfseries\color{trackgreen}03 \quad MODÉLISER}\par
