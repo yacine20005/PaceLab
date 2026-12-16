@@ -7,13 +7,13 @@
   {Anticipating a pit stop}
   {Causal protocol, risk ranking, and the limits of automated alerts}
   {At the end of lap $n$, can we estimate the probability of an observed pit stop on lap $n+1$ or $n+2$ without using future information?}
-  {Version: December 15, 2026}
+  {Version: December 16, 2026}
   {Formula 1 / Scientific report}
   {Research question}
   {Industry course project}
 
 \begin{abstract}
-This project builds a historical analysis pipeline for Formula 1 pit-stop risk using public OpenF1 data. The \texttt{pit\_risk\_v2} dataset contains 96,508 lap-level source rows from 86 Formula 1 races (2023--2026), with 22 causal features. Incomplete labels are censored rather than treated as negatives. A CatBoost classifier is trained on 2023--2024, selected and calibrated on 2025, then evaluated exploratorily on 2026. Adding tyre and interval information improves ranking (2026 average precision rises from 0.1631 to 0.1801; conditional Top-3 hit rate reaches 66.37\%), but budget-constrained simulations show that binary alerts remain of limited practical value: event recall is at most 6.55\% with an average budget of 15 alerts per race. The resulting use case is post-race monitoring, not strategy optimization or a live service.
+This project builds a historical analysis pipeline for Formula 1 pit-stop risk using public OpenF1 data. The \texttt{pit\_risk\_v2} dataset contains 96,508 lap-level source rows from 86 Formula 1 races (2023--2026), with 22 causal features. Incomplete labels are censored rather than treated as negatives. A CatBoost classifier is trained on 2023--2024, selected and calibrated on 2025, then evaluated exploratorily on 2026. Adding tyre and interval information improves ranking (2026 average precision rises from 0.1631 to 0.1801; conditional Top-3 hit rate reaches 66.37\%). For the uncapped policy whose threshold meets an average budget of 15 alerts per race on 2025, event recall reaches only 6.55\% in 2026, with 17.95 alerts per race. The resulting use case is post-race monitoring, not strategy optimization or a live service.
 
 \textbf{Keywords:} Formula 1, OpenF1, PySpark, CatBoost, censoring, temporal leakage, calibration, event-level evaluation.
 \end{abstract}

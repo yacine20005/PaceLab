@@ -224,7 +224,7 @@
     \begin{itemize}\setlength{\itemsep}{6pt}
       \item \textbf{2023 incomplet :} \num{6} premiers GP écartés faute de labels \texttt{pit}, \num{1} GP annulé.
       \item \textbf{Backfill 86 / 86 :} \texttt{stints} et \texttt{intervals} (\num{2,09} M mesures) présents sur les \num{86} GP.
-      \item \textbf{Total net :} \num{96\,508} sources $\rightarrow$ \num{92\,728} observables (\num{5\,903} positifs) + \num{3\,780} censurées.
+      \item \textbf{Total net :} \num{96\,508} sources $\rightarrow$ \num{92\,728} observables (\num{5\,903} positifs) + \num{3\,780} censurées ou invalides.
     \end{itemize}
   \end{column}
 \end{columns}
@@ -249,8 +249,8 @@
   \fill[trackgreen] (97,5.4) rectangle (98.5,8.6);
   \node[anchor=south, font=\fontsize{8.3}{9.5}\selectfont\bfseries\color{trackgreen}] at (66,9.5) {Fenêtre cible : tours $n+1$ ou $n+2$};
   \node[anchor=north, font=\fontsize{7.5}{9}\selectfont\color{steel}] at (66,4.5) {1 si arrêt, 0 si les 2 tours sont bouclés};
-  \node[anchor=south, font=\fontsize{8.3}{9.5}\selectfont\bfseries\color{amber}] at (120,9.5) {Horizon tronqué};
-  \node[anchor=north, font=\fontsize{7.5}{9}\selectfont\color{steel}] at (120,4.5) {Censuré (\num{3\,780} cas)};
+  \node[anchor=south, font=\fontsize{8.3}{9.5}\selectfont\bfseries\color{amber}] at (120,9.5) {Non observable};
+  \node[anchor=north, font=\fontsize{7.5}{9}\selectfont\color{steel}] at (120,4.5) {\num{3\,433} censurés, \num{347} invalides};
 \end{tikzpicture}
 
 \vspace{4pt}
@@ -260,7 +260,7 @@
       \begin{itemize}\setlength{\itemsep}{3pt}
         \item Temps du tour $n$, deltas passés et arrêts déjà observés.
         \item Gomme et âge du pneu issus du seul début de relais ($\le n$).
-        \item Derniers météo, drapeaux et écart devant publiés à $\le t_{\text{fin}}(n)$.
+        \item Derniers météo, drapeaux et écart devant horodatés à $\le t_{\text{fin}}(n)$.
       \end{itemize}%
     }
   \end{column}
@@ -291,7 +291,7 @@
     {\fontsize{10.5}{13}\selectfont\bfseries\color{carbon}Garde-fous exécutés sur le pipeline}\par\vspace{6pt}
     \begin{itemize}\setlength{\itemsep}{6pt}
       \item \textbf{\num{17} tests unitaires} sur l'ingestion, le parseur d'écarts (\texttt{+N LAP}) et \texttt{race\_control}.
-      \item \textbf{Invariance future Spark} sur \num{96\,508} lignes : aucune jointure météo, drapeau, relais ou écart postérieure à $n$.
+      \item \textbf{Invariance future Spark} sur données synthétiques : arrêts, météo, relais et écarts futurs ne changent pas les variables au tour source testé.
       \item \textbf{Forward-fill $O(N \log N)$} : âges d'écarts $\ge 0$ partout (médiane \num{0,183} s).
     \end{itemize}
   \end{column}
@@ -548,7 +548,7 @@
     {\fontsize{10.5}{13}\selectfont\bfseries\color{carbon}Comparatif honnête \texttt{v1 $\rightarrow$ v2}}\par\vspace{4pt}
     \begin{itemize}\setlength{\itemsep}{4pt}
       \item \textbf{+10,4 \% d'AP :} CatBoost gagne sur 2025 parmi \num{8} modèles (\num{0,180} vs \num{0,163} en \texttt{v1}).
-      \item \textbf{Zéro fuite de test :} la règle technique 2026 ayant servi à cadrer la cible, 2026 reste exploratoire.
+      \item \textbf{2026 exploratoire :} déjà examinée pour cadrer la cible, cette saison n'est pas un test indépendant vierge.
     \end{itemize}
   \end{column}
 \end{columns}
@@ -667,7 +667,7 @@
       % Scale: 50% -> 56mm
       \foreach \y/\lbl/\w/\val/\sub/\col in {
         32/{Seuil F1 sans budget (référence)}/{39.3}/{35,1 \%}/{(\num{295}/840, \num{2\,238} fausses alertes)}/{steel},
-        16/{Budget moyen $\le$ 15 / GP (non plafonné)}/{7.3}/{6,5 \%}/{(\num{55}/840, préc. 13,9 \%, 16/22 GP > 15)}/{amber},
+        16/{Budget moyen 2025 $\le$ 15 / GP (sans plafond)}/{7.3}/{6,5 \%}/{(\num{55}/840, 17,95 alertes/GP en 2026, 16/22 GP > 15)}/{amber},
          0/{Plafond strict 15 / GP (seuil 0,253)}/{4.9}/{4,4 \%}/{(\num{37}/840, préc. 15,5 \% vs 9,4 \% \texttt{v1})}/{f1red}%
       }{
         \node[anchor=south west, inner sep=0, font=\fontsize{8.4}{9.8}\selectfont\bfseries\color{carbon}] at (0,\y+4.4) {\lbl};
@@ -705,7 +705,7 @@
       \begin{itemize}\setlength{\itemsep}{4pt}
         \item \textbf{Pipeline causal reproductible :} \num{86} GP, \num{92\,728} obs., \texttt{stints} sans \texttt{lap\_end} et \texttt{intervals} en $O(N \log N)$.
         \item \textbf{Gain réel au tri :} l'AP passe de \num{0,163} à \num{0,180}, et le Top-3 à \textbf{66,4 \%} (+11,6 pts vs âge).
-        \item \textbf{Verdict sous budget confirmé :} même avec les gommes, le rappel plafonne à \mbox{\num{4,4 \%}}--\mbox{\num{6,5 \%}}.
+        \item \textbf{Budgets testés :} le rappel atteint \mbox{\num{4,4 \%}} sous plafond strict et \mbox{\num{6,5 \%}} sans plafond.
       \end{itemize}%
     }
   \end{column}
@@ -794,7 +794,7 @@
   \end{column}
   \begin{column}{7.3cm}
     \topruleaccent[f1red]{7.2cm}
-    {\fontsize{9.5}{12}\selectfont\bfseries\color{carbon}Politiques sous budget $\le$ 15 alertes/GP (\texttt{v2})}\par\vspace{4pt}
+    {\fontsize{9.5}{12}\selectfont\bfseries\color{carbon}Politiques sous budget réglé sur 2025 (\texttt{v2})}\par\vspace{4pt}
     {\fontsize{7.6}{10}\selectfont\setlength{\tabcolsep}{4pt}
     \begin{tabular}{@{}lrrrr@{}}
       \toprule

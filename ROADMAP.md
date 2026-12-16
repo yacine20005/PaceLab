@@ -84,5 +84,14 @@ case n'est cochée que lorsque le résultat correspondant a été vérifié.
 - [x] Rédiger et compiler le rapport scientifique bilingue en LaTeX
   ([français](report/rapport_fr.tex), [anglais](report/report_en.tex)) et
   vérifier les deux PDF correspondants.
+- [x] Vérifier les chiffres et les formulations de la soutenance, distinguer
+  censure et sources invalides, préciser les limites des contrôles causaux et
+  du budget moyen 2025, puis recompiler et contrôler les trois PDF.
+- [x] Préparer une [version centrée sur la démarche](report/presentation_demarche.pdf)
+  et ses [notes orales](report/notes_demarche.md), en conservant la version
+  détaillée ; enrichir d'exemples techniques, compiler et contrôler les 14 slides
+  ainsi que les chiffres ajoutés. Clarifier la censure et le replay d'alertes,
+  illustrer les profils de pneus et le découpage chronologique, puis préciser la
+  comparaison des versions et simplifier les explications après relecture.
 - [ ] Répéter la soutenance à trois voix avec chronomètre et compléter les
   noms des deux collègues.

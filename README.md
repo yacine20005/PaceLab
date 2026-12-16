@@ -205,6 +205,13 @@ cd report
 tectonic presentation.tex
 ```
 
+Une version alternative plus accessible, centrée sur la démarche plutôt que sur
+les métriques, est disponible en [PDF](report/presentation_demarche.pdf), avec
+sa [source](report/presentation_demarche.tex) et ses
+[notes orales](report/notes_demarche.md). Elle conserve les trois interventions
+de cinq minutes ; la présentation détaillée reste disponible pour approfondir.
+Pour la recompiler depuis `report/` : `tectonic presentation_demarche.tex`.
+
 Le rapport scientifique bilingue est disponible en
 [français (PDF)](report/rapport_fr.pdf) et en
 [anglais (PDF)](report/report_en.pdf). Les sources LaTeX sont

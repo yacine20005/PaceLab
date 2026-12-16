@@ -1,0 +1,333 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+
+\usepackage{fontspec}
+\usepackage[french]{babel}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+
+\setsansfont[
+  UprightFont=* Regular,
+  BoldFont=* Demi Bold,
+  ItalicFont=* Italic,
+  BoldItalicFont=* Demi Bold Italic
+]{Avenir Next}
+\newfontfamily\numfont{DIN Alternate Bold}
+
+\definecolor{carbon}{HTML}{111317}
+\definecolor{carbonsoft}{HTML}{1C2027}
+\definecolor{paper}{HTML}{FAFAFA}
+\definecolor{surface}{HTML}{F0F2F5}
+\definecolor{hairline}{HTML}{DCE1E8}
+\definecolor{f1red}{HTML}{E10600}
+\definecolor{steel}{HTML}{5B6470}
+\definecolor{trackgreen}{HTML}{0F8A5F}
+\definecolor{amber}{HTML}{C87A00}
+
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{}
+\setbeamertemplate{headline}{}
+\setbeamersize{text margin left=8mm,text margin right=8mm}
+\setbeamercolor{background canvas}{bg=paper}
+\setbeamercolor{normal text}{fg=carbon}
+\setbeamercolor{itemize item}{fg=f1red}
+\setbeamertemplate{itemize item}{\raisebox{0.18ex}{\tikz\fill[f1red] (0,0) rectangle (3pt,3pt);}}
+\setlength{\leftmargini}{1.1em}
+
+\newcommand{\slidehead}[3]{%
+  \vspace*{-3pt}%
+  \noindent\begin{tikzpicture}[x=1mm,y=1mm]
+    \fill[f1red] (0,0) rectangle (35,0.9);
+    \fill[hairline] (36.5,0) rectangle (144,0.9);
+  \end{tikzpicture}\par\vspace{5pt}%
+  {\fontsize{8}{10}\selectfont\bfseries\color{f1red}#1}\hfill
+  {\fontsize{8}{10}\selectfont\numfont\color{steel}#2 / 14}\par\vspace{5pt}%
+  {\fontsize{19}{23}\selectfont\bfseries\color{carbon}#3}\par\vspace{10pt}%
+}
+\newcommand{\labelhead}[1]{{\fontsize{9}{11}\selectfont\bfseries\color{f1red}#1}\par\vspace{5pt}}
+\newcommand{\bigtext}[1]{{\fontsize{13}{18}\selectfont #1}}
+\newcommand{\takeaway}[1]{%
+  \begin{tikzpicture}
+    \node[fill=surface,rounded corners=2pt,inner xsep=9pt,inner ysep=7pt,
+      text width=13.45cm,anchor=west] (n) {\fontsize{10}{14}\selectfont #1};
+    \fill[f1red] (n.north west) rectangle ([xshift=2.5pt]n.south west);
+  \end{tikzpicture}%
+}
+\newcommand{\step}[3]{%
+  {\fontsize{9}{11}\selectfont\numfont\color{#1}#2}\par\vspace{4pt}
+  {\fontsize{13}{16}\selectfont\bfseries #3}
+}
+
+\begin{document}
+
+% 1 — Ouverture
+{
+\setbeamercolor{background canvas}{bg=carbon}
+\begin{frame}[plain]
+\vspace*{7mm}
+{\fontsize{9}{11}\selectfont\bfseries\color{f1red}PACELAB \quad / \quad FORMULE 1 \quad / \quad PROJET DATA}\par\vspace{8mm}
+{\fontsize{28}{34}\selectfont\bfseries\color{white}Peut-on anticiper un arrêt aux stands ?}\par\vspace{5mm}
+{\fontsize{13}{18}\selectfont\color{hairline}De la donnée publique à un score de surveillance}\par
+\vfill
+\begin{columns}[T,totalwidth=14.2cm]
+  \begin{column}{4.4cm}
+    {\fontsize{9}{12}\selectfont\bfseries\color{f1red}01 \quad CONSTRUIRE}\par
+    {\fontsize{11}{15}\selectfont\color{white}Data Engineer}\par
+    {\fontsize{9}{12}\selectfont\color{hairline}Collègue 1}
+  \end{column}
+  \begin{column}{4.4cm}
+    {\fontsize{9}{12}\selectfont\bfseries\color{amber}02 \quad COMPRENDRE}\par
+    {\fontsize{11}{15}\selectfont\color{white}Data Analyst}\par
+    {\fontsize{9}{12}\selectfont\color{hairline}Collègue 2}
+  \end{column}
+  \begin{column}{4.4cm}
+    {\fontsize{9}{12}\selectfont\bfseries\color{trackgreen}03 \quad MODÉLISER}\par
+    {\fontsize{11}{15}\selectfont\color{white}Data Scientist}\par
+    {\fontsize{9}{12}\selectfont\color{hairline}Yacine Hamadouche}
+  \end{column}
+\end{columns}
+\vspace*{6mm}
+\end{frame}
+}
+
+% 2 — Problème et parcours
+\begin{frame}[plain]
+\slidehead{01 \quad / \quad DATA ENGINEER}{02}{Notre point de départ}
+\begin{columns}[T,totalwidth=14.2cm]
+  \begin{column}{6.6cm}
+    \labelhead{LA QUESTION}
+    \bigtext{À la fin d'un tour, peut-on estimer si un pilote s'arrêtera dans les \textbf{deux tours suivants} ?}
+  \end{column}
+  \begin{column}{6.8cm}
+    \labelhead{NOTRE DÉMARCHE}
+    \bigtext{Collecter les données, construire un jeu fiable, comprendre les courses, puis tester un modèle.}
+  \end{column}
+\end{columns}
+\vfill
+\takeaway{Nous cherchons à anticiper un arrêt observé, pas à décider du meilleur moment pour s'arrêter.}
+\end{frame}
+
+% 3 — Collecte
+\begin{frame}[plain]
+\slidehead{01 \quad / \quad DATA ENGINEER}{03}{1. Rassembler les données de course}
+\begin{columns}[T,totalwidth=14.2cm]
+  \begin{column}{6.5cm}
+    \labelhead{SOURCE \quad / \quad OPENF1}
+    \bigtext{Une API publique : tours, arrêts, pneus, écarts, météo et direction de course, récupérés en JSON.}
+  \end{column}
+  \begin{column}{6.8cm}
+    \labelhead{PÉRIMÈTRE}
+    {\fontsize{30}{34}\selectfont\numfont\color{carbon}86}\quad{\fontsize{13}{16}\selectfont courses}\par\vspace{6pt}
+    {\fontsize{13}{18}\selectfont de 2023 à 2026\par\vspace{8pt}
+    Six courses du début 2023 sont exclues faute de données d'arrêt.}
+  \end{column}
+\end{columns}
+\vfill
+\takeaway{Collecte Python : requêtes espacées de 2,1 s, réessais bornés et traçabilité des nouvelles réponses.}
+\end{frame}
+
+% 4 — Préparation
+\begin{frame}[plain]
+\slidehead{01 \quad / \quad DATA ENGINEER}{04}{2. Transformer les données en exemples}
+\begin{columns}[T,totalwidth=14.2cm]
+  \begin{column}{6.6cm}
+    \labelhead{UNE LIGNE = UN PILOTE À UN TOUR}
+    \bigtext{PySpark rapproche tours, arrêts, météo, drapeaux, pneus et écarts par course, pilote et temps.}
+  \end{column}
+  \begin{column}{6.8cm}
+    \labelhead{LA RÉPONSE À APPRENDRE}
+    \bigtext{\textbf{Oui} : un arrêt est observé dans les deux tours suivants.\par\vspace{8pt}
+    \textbf{Non} : ces deux tours sont terminés sans arrêt.}
+  \end{column}
+\end{columns}
+\vfill
+\takeaway{Résultat : 92\,728 tours avec réponse observable et 22 variables de contexte, stockés en Parquet.}
+\end{frame}
+
+% 5 — Prudence
+\begin{frame}[plain]
+\slidehead{01 \quad / \quad DATA ENGINEER}{05}{3. Éviter de donner la réponse au modèle}
+\begin{columns}[T,totalwidth=14.2cm]
+  \begin{column}{6.6cm}
+    \labelhead{UNE RÈGLE SIMPLE}
+    \bigtext{Dernière mesure horodatée au plus tard à la fin estimée du tour ; relais déjà commencé, sans utiliser sa fin.}
+  \end{column}
+  \begin{column}{6.8cm}
+    \labelhead{QUAND ON NE SAIT PAS}
+    \bigtext{Sans arrêt observé, si l'un des deux tours suivants manque ou n'est pas terminé, la réponse reste \textbf{inconnue}.}
+  \end{column}
+\end{columns}
+\vfill
+\takeaway{17 tests unitaires et des cas Spark synthétiques contrôlent le pipeline ; la disponibilité en direct reste à valider.}
+\end{frame}
+
+% 6 — Analyst
+\begin{frame}[plain]
+\slidehead{02 \quad / \quad DATA ANALYST}{06}{4. Explorer avant de prédire}
+\begin{columns}[T,totalwidth=14.2cm]
+  \begin{column}{6.6cm}
+    \labelhead{VÉRIFIER LE JEU}
+    \bigtext{Compter les tours observables, mesurer les valeurs manquantes et vérifier la fréquence des arrêts.}
+  \end{column}
+  \begin{column}{6.8cm}
+    \labelhead{COMPRENDRE LE CONTEXTE}
+    \bigtext{Comparer les situations selon la gomme, l'âge des pneus, les circuits et les conditions de course.}
+  \end{column}
+\end{columns}
+\vfill
+\takeaway{Nous analysons les tours d'arrêt et de neutralisation : les écarter après coup donnerait une vision biaisée.}
+\end{frame}
+
+% 7 — Rareté
+\begin{frame}[plain]
+\slidehead{02 \quad / \quad DATA ANALYST}{07}{Un arrêt imminent reste rare}
+\begin{columns}[T,totalwidth=14.2cm]
+  \begin{column}{6.0cm}
+    {\fontsize{46}{50}\selectfont\numfont\color{f1red}6,37 \%}\par\vspace{8pt}
+    {\fontsize{12}{17}\selectfont des tours observables sont suivis d'un arrêt dans les deux tours.}
+  \end{column}
+  \begin{column}{7.3cm}
+    \labelhead{POURQUOI C'EST IMPORTANT}
+    \bigtext{Prédire « pas d'arrêt » presque partout peut sembler juste, mais n'aide pas à repérer les arrêts.}
+  \end{column}
+\end{columns}
+\vfill
+\takeaway{Nous cherchons donc à distinguer les situations à surveiller, pas seulement à maximiser le nombre de bonnes réponses.}
+\end{frame}
+
+% 8 — Gommes
+\begin{frame}[plain]
+\slidehead{02 \quad / \quad DATA ANALYST}{08}{Les pneus donnent du contexte}
+\begin{columns}[T,totalwidth=14.2cm]
+  \begin{column}{6.6cm}
+    \labelhead{ARRÊT OBSERVÉ DANS LES DEUX TOURS}
+    \begin{tikzpicture}[x=1mm,y=1mm]
+      \node[anchor=west,inner sep=0,font=\fontsize{10}{12}\selectfont\bfseries] at (0,20) {Durs};
+      \fill[hairline] (17,18) rectangle (57,22);
+      \fill[steel] (17,18) rectangle (33.12,22);
+      \node[anchor=west,inner sep=0,font=\fontsize{10}{12}\selectfont\bfseries] at (34.5,20) {4,03 \%};
+      \node[anchor=west,inner sep=0,font=\fontsize{10}{12}\selectfont\bfseries] at (0,7) {Médiums};
+      \fill[hairline] (17,5) rectangle (57,9);
+      \fill[amber] (17,5) rectangle (48.6,9);
+      \node[anchor=west,inner sep=0,font=\fontsize{10}{12}\selectfont\bfseries] at (50,7) {7,90 \%};
+    \end{tikzpicture}\par\vspace{2pt}
+    {\fontsize{8}{10}\selectfont\color{steel}Part des tours observables par gomme, 2023--2026. Échelle : 0 à 10 \%.}
+  \end{column}
+  \begin{column}{6.8cm}
+    \labelhead{CE QUE CELA APPORTE}
+    \bigtext{Les profils varient aussi avec l'âge du pneu : la gomme ajoute du contexte au modèle.}
+  \end{column}
+\end{columns}
+\vfill
+\takeaway{Ces observations décrivent les données : elles ne prouvent pas que la gomme cause à elle seule un arrêt.}
+\end{frame}
+
+% 9 — Analyst to DS
+\begin{frame}[plain]
+\slidehead{02 \quad / \quad DATA ANALYST}{09}{De l'analyse aux choix du modèle}
+\begin{columns}[T,totalwidth=14.2cm]
+  \begin{column}{6.6cm}
+    \labelhead{CE QUE NOUS TRANSMETTONS}
+    \bigtext{Un jeu documenté, des variables de contexte et une cible rare dont les limites sont connues.}
+  \end{column}
+  \begin{column}{6.8cm}
+    \labelhead{CE QUI MANQUE ENCORE}
+    \bigtext{Nous ne voyons ni l'usure réelle des pneus, ni les consignes des équipes, ni les incidents à venir.}
+  \end{column}
+\end{columns}
+\vfill
+\takeaway{Ces angles morts servent à interpréter les erreurs et à éviter de promettre une prédiction parfaite.}
+\end{frame}
+
+% 10 — Modèle
+\begin{frame}[plain]
+\slidehead{03 \quad / \quad DATA SCIENTIST}{10}{5. Apprendre à classer les situations}
+\begin{columns}[T,totalwidth=14.2cm]
+  \begin{column}{6.6cm}
+    \labelhead{L'IDÉE}
+    \bigtext{À partir des exemples passés, le modèle attribue un score de risque à chaque situation.}
+  \end{column}
+  \begin{column}{6.8cm}
+    \labelhead{LA COMPARAISON}
+    \bigtext{Régression logistique, arbres et CatBoost sont comparés à une règle simple : le nombre de tours depuis le dernier arrêt.}
+  \end{column}
+\end{columns}
+\vfill
+\takeaway{Le score classe les voitures à surveiller ; son usage est évalué après la course, pas en direct.}
+\end{frame}
+
+% 11 — Séparation
+\begin{frame}[plain]
+\slidehead{03 \quad / \quad DATA SCIENTIST}{11}{Séparer apprentissage, choix et évaluation}
+\vspace{4mm}
+\begin{tikzpicture}[x=1mm,y=1mm]
+  \draw[hairline,line width=2pt,-{Stealth[length=2mm]}] (2,25) -- (139,25);
+  \foreach \x/\colour in {3/f1red,51/amber,99/trackgreen}{
+    \fill[\colour] (\x,23.5) circle (2mm);
+  }
+  \node[anchor=north west,inner sep=0,text width=42mm] at (0,19) {%
+    \step{f1red}{2023 à 2024}{Apprendre}\par\vspace{5pt}
+    {\fontsize{10}{14}\selectfont Le modèle apprend sur les exemples historiques.}};
+  \node[anchor=north west,inner sep=0,text width=42mm] at (48,19) {%
+    \step{amber}{2025}{Choisir et régler}\par\vspace{5pt}
+    {\fontsize{10}{14}\selectfont Nous comparons les modèles et réglons les seuils.}};
+  \node[anchor=north west,inner sep=0,text width=42mm] at (96,19) {%
+    \step{trackgreen}{2026}{Évaluer}\par\vspace{5pt}
+    {\fontsize{10}{14}\selectfont Résultats sur une saison ultérieure.}};
+\end{tikzpicture}
+\vfill
+\takeaway{2026 avait déjà été examinée dans le projet : cette évaluation est exploratoire, pas un test indépendant vierge.}
+\end{frame}
+
+% 12 — Comparaison
+\begin{frame}[plain]
+\slidehead{03 \quad / \quad DATA SCIENTIST}{12}{6. Comparer, puis enrichir}
+\begin{columns}[T,totalwidth=14.2cm]
+  \begin{column}{6.6cm}
+    \labelhead{CHOIX DU MODÈLE}
+    \bigtext{Comparer huit configurations sur 2025 avec l'\textit{average precision}, puis retenir CatBoost.}
+  \end{column}
+  \begin{column}{6.8cm}
+    \labelhead{APPORT DES DONNÉES}
+    \bigtext{Comparer deux versions sur les mêmes données : 14 variables, puis 22 avec les pneus et les écarts.}
+  \end{column}
+\end{columns}
+\vfill
+\takeaway{L'average precision évalue le classement : ce n'est pas le pourcentage de bonnes réponses.}
+\end{frame}
+
+% 13 — Résultat
+\begin{frame}[plain]
+\slidehead{03 \quad / \quad DATA SCIENTIST}{13}{Ce que les essais nous apprennent}
+\begin{columns}[T,totalwidth=14.2cm]
+  \begin{column}{6.6cm}
+    \labelhead{POUR LE TRI}
+    \bigtext{Sur 2026, l'\textit{average precision} de CatBoost passe de \textbf{0,163 à 0,180} avec les pneus et les écarts.}
+  \end{column}
+  \begin{column}{6.8cm}
+    \labelhead{POUR LES ALERTES}
+    \bigtext{Seuil fixé sur 2025, 15 alertes max. par course : le rejeu chronologique retrouve \textbf{37 des 840 arrêts observables} en 2026.}
+  \end{column}
+\end{columns}
+\vfill
+\takeaway{Le classement s'améliore, mais une alarme automatique fiable reste à démontrer.}
+\end{frame}
+
+% 14 — Conclusion
+\begin{frame}[plain]
+\slidehead{BILAN \quad / \quad LES TROIS RÔLES}{14}{Ce que nous avons construit}
+\begin{columns}[T,totalwidth=14.2cm]
+  \begin{column}{6.6cm}
+    \labelhead{LE LIVRABLE}
+    \bigtext{Une chaîne reproductible : données collectées, jeu préparé, analyse et modèles évalués.}
+  \end{column}
+  \begin{column}{6.8cm}
+    \labelhead{LA SUITE}
+    \bigtext{Tester sur de nouvelles courses et vérifier les délais de publication avant d'envisager un usage en direct.}
+  \end{column}
+\end{columns}
+\vfill
+\takeaway{PaceLab est aujourd'hui un outil d'analyse rétrospective, pas un système autonome de stratégie.}
+\end{frame}
+
+\end{document}

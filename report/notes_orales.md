@@ -64,7 +64,8 @@ Le cœur du travail d'ingénierie porte sur la causalité temporelle et la
 censure. Pour un tour source $n$, le label vaut 1 si un arrêt horodaté après
 sa fin survient en $n+1$ ou $n+2$, et 0 uniquement si les deux tours suivants
 sont complets et sans arrêt ; sinon l'horizon est censuré, jamais forcé à zéro
-(3 780 cas censurés ou invalides). Aucun filtre « tours propres » n'est appliqué.
+(3 433 cas censurés et 347 sources invalides). Aucun filtre « tours propres »
+n'est appliqué.
 
 Sur l'enrichissement `pit_risk_v2`, nous appliquons la même discipline stricte :
 pour `stints`, nous joignons uniquement sur `lap_start <= lap_number` sans
@@ -81,11 +82,12 @@ fausse interruption. Désormais, seul `RED FLAG - RACE SUSPENDED` et le format
 historique `Flag/RED` ouvrent un drapeau rouge, et l'état reste manquant avant
 le premier message horodaté.
 
-L'ensemble du pipeline `pit_risk_v2` est vérifié par 17 tests unitaires (y
-compris les retries 429/404 et le parseur d'écarts `+N LAP`) et par des contrôles Spark complets
-d'invariance future sur les arrêts, la météo, `stints` (`lap_end` exclu) et
-`intervals`. Nos données sont propres, alignées et sans fuite ; je passe la
-parole au Data Analyst.
+Le pipeline `pit_risk_v2` est vérifié par 17 tests unitaires (y compris les
+retries 429/404 et le parseur d'écarts `+N LAP`) et par des contrôles Spark
+sur données synthétiques : les arrêts, la météo, `stints` et `intervals` futurs
+ne changent pas les variables du tour source testé. La causalité est vérifiée
+en temps événementiel, pas en temps de publication ; je passe la parole au
+Data Analyst.
 
 ---
 
@@ -155,7 +157,7 @@ dès 2025. Je passe la parole à Yacine pour le bilan Data Science comparatif
 
 ### Slide 10 — Protocole multi-saisons et gain `v1 -> v2` (`10:00–11:00`)
 
-Merci. Nous gardons exactement le même protocole figé sans fuite : apprentissage
+Merci. Nous gardons le même protocole chronologique : apprentissage
 sur 42 755 sources de 2023–2024, sélection et réglages sur 25 264 sources de
 2025, puis évaluation exploratoire sur 24 709 sources de 2026 (qui avait déjà
 été examinée en amont du projet).
@@ -200,14 +202,15 @@ sélection.
 
 Le point critique de notre étude est ici : même avec les gommes et les écarts
 devant dans `v2`, transformer ce score en alarme automatique échoue dès qu'on
-impose un budget réaliste d'au plus 15 alertes par Grand Prix.
+teste un budget de 15 alertes par Grand Prix.
 
 Sous plafond strict de 15 alertes/GP (seuil 0,253), le modèle `v2` résout
 l'épuisement absurde des tours 1 à 3 à Melbourne et monte en précision de
 9,4 % à **15,5 %**, mais son rappel événementiel plafonne à **4,4 %** (37
 arrêts sur 840). En budget moyen non plafonné (seuil 0,196 ; âge seul
 infaisable dès 2025), il passe seulement à **6,5 %** (55/840, précision
-13,9 %), avec 16 courses sur 22 dépassant 15 alertes. Le blocage est donc
+13,9 %), avec 17,95 alertes par course et 16 courses sur 22 dépassant 15 alertes.
+Le blocage est donc
 structurel, pas seulement un manque de colonnes publiques.
 
 ### Slide 14 — Conclusion et suite crédible (`14:10–15:00`)

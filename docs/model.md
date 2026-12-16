@@ -195,7 +195,7 @@ En choisissant sur 2025 sans coupe-circuit le plus petit seuil donnant au plus
 | Baseline circuit × âge (`0,164466`) | Aucun | 269 (12,23 ; 0–44, 10 courses à 0) | 12 | 9,34 % | 24 (2,86 %) |
 | Baseline circuit × âge (`0,164466`) | ≤ 15/course | 162 (7,36 ; 0–15, 10 courses à 0) | 4 | 12,66 % | 20 (2,38 %) |
 
-Sans plafond, 17/22 courses 2026 dépassent 15 alertes, ~85 % des alertes sont
+Sans plafond, 16/22 courses 2026 dépassent 15 alertes, ~85 % des alertes sont
 fausses et ~93 % des arrêts restent manqués. L'échec des alertes automatiques
 sous contrainte de budget persiste donc en `pit_risk_v2`.
 

@@ -8,13 +8,13 @@
   {Anticiper un arrêt au stand}
   {Protocole causal, classement du risque et limites d'une alerte automatique}
   {Peut-on estimer, à la fin du tour $n$, la probabilité d'un arrêt observé aux tours $n+1$ ou $n+2$, sans utiliser d'information future ?}
-  {Version du 15 décembre 2026}
+  {Version du 16 décembre 2026}
   {Formule 1 / Rapport scientifique}
   {Question de recherche}
   {Projet de cours en industrie}
 
 \begin{abstract}
-Ce projet construit une chaîne d'analyse historique du risque d'arrêt en Formule 1 à partir des données publiques OpenF1. Le jeu \texttt{pit\_risk\_v2} réunit 96\,508 tours sources issus de 86 Grands Prix (2023--2026), avec 22 variables causales. Les labels incomplets sont censurés plutôt que transformés en négatifs. Un classifieur CatBoost est appris sur 2023--2024, sélectionné et calibré sur 2025, puis évalué de manière exploratoire sur 2026. L'ajout d'informations de pneus et d'écarts améliore le classement (average precision de 0,1631 à 0,1801 en 2026 ; hit-rate conditionnel Top-3 de 66,37\,\%), mais les simulations sous budget montrent qu'une alerte binaire reste peu utile : le rappel événementiel ne dépasse pas 6,55\,\% avec un budget moyen de 15 alertes par course. La conclusion est donc un score de surveillance post-course, non un outil de stratégie ou une disponibilité en direct.
+Ce projet construit une chaîne d'analyse historique du risque d'arrêt en Formule 1 à partir des données publiques OpenF1. Le jeu \texttt{pit\_risk\_v2} réunit 96\,508 tours sources issus de 86 Grands Prix (2023--2026), avec 22 variables causales. Les labels incomplets sont censurés plutôt que transformés en négatifs. Un classifieur CatBoost est appris sur 2023--2024, sélectionné et calibré sur 2025, puis évalué de manière exploratoire sur 2026. L'ajout d'informations de pneus et d'écarts améliore le classement (average precision de 0,1631 à 0,1801 en 2026 ; hit-rate conditionnel Top-3 de 66,37\,\%). Pour la politique sans plafond dont le seuil respecte un budget moyen de 15 alertes par course sur 2025, le rappel événementiel atteint seulement 6,55\,\% en 2026, avec 17,95 alertes par course. La conclusion est donc un score de surveillance post-course, non un outil de stratégie ou une disponibilité en direct.
 
 \textbf{Mots-clés :} Formule 1, OpenF1, PySpark, CatBoost, censure, fuite temporelle, calibration, évaluation événementielle.
 \end{abstract}
