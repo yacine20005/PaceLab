@@ -28,21 +28,17 @@ terminera par le modèle, son évaluation et les limites du projet.
 
 ### Slide 2 — Cadrage, architecture PySpark et choix de Parquet (0:35–1:30)
 
-La question métier est précise : à la fin estimée `end_us` d'un tour $n$,
-peut-on estimer la probabilité qu'un pilote s'arrête au tour $n+1$ ou $n+2$ ?
-Notre table fixe un grain clair : une ligne correspond au triplet
-`(session_key, driver_number, lap_number)`. La cible `pit_within_2_laps` vaut 1
-si un arrêt horodaté après `end_us` survient en $n+1$ ou $n+2$, 0 uniquement si
-les deux tours suivants sont complets sans arrêt, et reste `NaN` (censurée)
-sinon — sans aucun filtre rétrospectif « tours propres ».
+Notre question : à la fin estimée d'un tour, peut-on estimer le risque d'arrêt
+dans les deux tours suivants ? Si l'horizon manque, la réponse reste inconnue,
+jamais négative.
 
-Côté architecture, la chaîne part des JSON bruts OpenF1 vers PySpark pour le
-nettoyage et les jointures temporelles, puis écrit la table finale `pit_risk_v2`
-(96 508 lignes, 35 colonnes) au format **Parquet** partitionné par `year` et
-`session_key`. Nous avons retenu Parquet parce que c'est un format colonnaire
-typé et compressé qui permet de relire rapidement les 22 variables utiles,
-d'imposer un schéma strict et de garantir une écriture immuable
-(`errorifexists`) accompagnée d'un fichier `_manifest.json`.
+Les données brutes passent par PySpark, qui nettoie et joint les sources. Le
+résultat est une table de 96 508 lignes et 35 colonnes, stockée en Parquet.
+Parquet est un format de stockage de tableaux, comme CSV, mais pensé pour
+l'analyse : il range les données par colonne, garde leurs types et les
+compresse. Nous l'avons choisi car Spark peut lire seulement les colonnes
+utiles ; le partitionnement par année et course facilite aussi les lectures
+ciblées. Notre pipeline vérifie le schéma et empêche d'écraser les résultats.
 
 ### Slide 3 — Ingestion OpenF1 : fiable, bornée et traçable (1:30–2:30)
 
