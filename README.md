@@ -1,106 +1,138 @@
-# PaceLab — Risque d'arrêt aux stands en F1 (2023–2026)
+# PaceLab
 
-Projet de cours en industrie : anticiper la probabilité d'un arrêt aux stands
-dans les deux prochains tours à partir des données publiques OpenF1, sans
-fuite d'information future et avec une évaluation honnête.
+**A production-minded data science project for forecasting Formula 1 pit-stop risk with public OpenF1 data.**
 
-Ce document est la référence commune pour le projet et les futurs agents.
-L'avancement vérifié est suivi dans la [feuille de route](ROADMAP.md).
+PaceLab predicts whether a driver is likely to enter the pit lane within the next two laps. The project combines atomic ingestion, PySpark feature engineering, leakage-safe model evaluation, and a clear analysis of operational limitations.
 
-## Contexte et objectif
+[Coverage report](docs/coverage.md) · [Model methodology](docs/model.md) · [English scientific report](report/report_en.pdf) · [Presentation PDF](report/presentation.pdf)
 
-- **Échéance annoncée : 16 décembre 2026.**
-- Projet de groupe réparti entre Data Engineer, Data Analyst et
-  Data Scientist.
-- La séance 1 décrit la chaîne attendue : ingestion, préparation, analyse,
-  modèle, restitution et soutenance.
-- Spark est considéré comme une contrainte du projet.
-- Priorité : un projet complet, fiable et explicable pour le cours, puis des
-  extensions pertinentes pour un portfolio automobile ou motorsport.
+## Why this project matters
 
-Les supports de cours fournis se trouvent dans [`cours/`](cours/).
+Most notebook projects stop at a strong-looking accuracy score. PaceLab goes further:
 
-## Question traitée
+- **Builds a complete data pipeline:** OpenF1 JSON ingestion, SHA-256 provenance, deterministic cleaning, PySpark joins, and partitioned Parquet output.
+- **Separates engineering and machine learning concerns:** three Jupyter notebooks cover data engineering, analytics, and modeling.
+- **Prevents future information leakage:** features use event time, a fixed checkpoint, and strictly causal source joins.
+- **Reports the right metrics:** average precision, conditional Top-3 hit rate, event recall, alert precision, and calibration are not conflated.
+- **Treats 2026 as exploratory:** 2026 is evaluated with a frozen historical classifier, not presented as an independent, unseen test.
+- **Stops short of unsupported claims:** the system is not described as an undercut detector or a live race assistant without the missing pit-release and publication-latency data.
 
-Peut-on estimer la probabilité qu'un pilote s'arrête aux stands au tour `n+1` ou
-`n+2` à partir des seules informations horodatées avant la fin estimée du tour
-courant `n`, sur les saisons **2023–2026** ?
+## Project at a glance
 
-- Le modèle classe un événement **observé** dans OpenF1 ; il ne recommande pas
-  un arrêt optimal et ne prédit pas une menace d'undercut démontrée (faute
-  d'écarts aux rivaux et de simulation de sortie des stands).
-- Le cas d'usage retenu est un **score de surveillance post-course / classement
-  des voitures à risque** (Top-3 causal en *event time*), pas une politique
-  d'alerte automatique.
+| Area | Implementation |
+|---|---|
+| Data source | OpenF1: sessions, laps, pit, weather, race control, stints, and intervals |
+| Coverage | 86 races, 2023–2026; 96,508 source laps; 92,728 observable labels |
+| Storage | Partitioned Parquet datasets and local model artifacts |
+| Data processing | Python 3.11, PySpark 3.5.7, PyArrow |
+| Modeling | Logistic Regression, HistGradientBoosting, and CatBoost |
+| Evaluation | 2023–2024 training, 2025 selection/calibration, 2026 exploratory evaluation |
+| Validation | 17 unit tests plus Spark causal checks and end-to-end reproduction commands |
 
-## Données et périmètre
+## Prediction target
 
-- **Source principale : [OpenF1](https://openf1.org/docs/)**, données
-  historiques par session (`sessions`, `laps`, `pit`, `weather`,
-  `race_control`, `stints`, `intervals`).
-- **Couverture : 86 courses principales** (16 en 2023, 24 en 2024, 24 en 2025,
-  22 en 2026), soit **96 508 tours sources** et **92 728 labels observables**,
-  avec couverture complète `86/86` sur `stints` et `intervals` (`2 092 296`
-  mesures d'intervalles). Six courses initiales de 2023 sont exclues
-  explicitement faute de labels `pit` dans OpenF1, ainsi qu'une course
-  annulée. L'[inventaire](docs/coverage.md) détaille la couverture par saison,
-  les exclusions et les limites.
-- **Censure et absence de filtre « tours propres » :** le jeu courant
-  `data/processed/pit_risk_v2/` (`pit_risk_v1` étant conservé pour comparaison)
-  conserve tous les tours valides (y compris arrêts et neutralisations). Un
-  positif nécessite un arrêt horodaté après la fin estimée du tour source ; un
-  négatif nécessite deux tours suivants consécutifs et terminés sans arrêt ; un
-  horizon incomplet est **censuré** (`NaN`), jamais étiqueté négatif.
-
-Les nouvelles variables de `pit_risk_v2` restent strictement causales (`lap_start
-<= lap_number` sans jamais lire `lap_end` pour `stints`, forward-fill en
-*event time* `interval_us <= end_us` pour `intervals`). Les données publiques ne
-mesurent ni l'usure physique ni la température interne des pneus
-(`track_temperature` est la température de piste), ni le carburant embarqué, ni
-la latence de publication temps réel, et aucune gomme ou distance nominale n'est
-inventée.
-
-## Architecture et technologies retenues
+At a source lap `n`, the target is:
 
 ```text
-OpenF1 historique (2023–2026)
-    → ingestion Python atomique avec verrou de débit et SHA-256
-    → nettoyage, parseur race_control et jointures temporelles PySpark
-    → jeu Parquet partitionné data/processed/pit_risk_v2/ (22 variables causales)
-    → analyse descriptive (Data Analyst) et entraînement/évaluation (Data Scientist)
-    → soutenance orale 15 minutes (3 × 5 min)
+pit_within_2_laps = 1 if a recorded pit stop occurs after lap n
+                     and within laps n+1 or n+2
 ```
 
-La logique Python et ses contrôles sont maintenus dans trois notebooks par rôle :
+A source lap is censored, rather than treated as negative, when the two-lap horizon is incomplete. The project also excludes future race-control messages, final lap boundaries, race distance, and final stint boundaries from features.
 
-- [Data Engineer](notebooks/01_data_engineer.ipynb) : collecte OpenF1 (`laps`,
-  `pit`, `weather`, `race_control`, `stints`, `intervals`), parseur
-  `race_conditions` (avec correction de la fausse suspension Monaco sur
-  `RED FLAG INFRINGEMENT` et normalisation historique `Flag/RED`), préparation
-  PySpark de `pit_risk_v2`, 17 tests unitaires et contrôles causaux Spark.
-- [Data Analyst](notebooks/02_data_analyst.ipynb) : couverture par saison,
-  manquants, fréquence observée selon l'ancienneté proxy, les gommes (`SOFT`,
-  `MEDIUM`, `HARD`), les circuits et les écarts devant, restitution en lecture
-  seule des diagnostics d'erreurs et scores de surveillance.
-- [Data Scientist](notebooks/03_data_scientist.ipynb) : comparaison sur 2025
-  (8 configurations Logistic / HGB / CatBoost sur 22 variables) avec CatBoost
-  figé sur 2023–2024, comparatif `pit_risk_v1 → pit_risk_v2`, diagnostic des
-  seuils (incluant les gommes), calibration Platt sur 2025, replay Top-3 causal
-  en *event time* et évaluation des budgets dur et moyen.
+This is a **post-race surveillance ranking problem**, not a recommendation engine. It does not prove an undercut, optimize pit timing, or predict race outcomes.
 
-Le code, les docstrings, les commentaires et les messages sont en anglais ; la
-documentation, les cellules Markdown et la soutenance sont en français. Les
-données et modèles restent locaux et ignorés par Git. Une interface Streamlit est
-envisagée uniquement après la soutenance.
+## Data pipeline
 
-## Installation et utilisation
+```text
+OpenF1 API
+  -> atomic JSON collection with rate-limit locking and SHA-256 metadata
+  -> race-control parsing and PySpark cleaning
+  -> strictly causal stint and interval joins
+  -> partitioned pit_risk_v2/ Parquet dataset
+  -> descriptive analysis, calibration, ranking, and budget evaluation
+```
 
-Toutes les commandes suivantes se lancent depuis la racine du dépôt.
+The current `v2` dataset has 22 causal features. It adds tyre compound, stint-derived tyre age, interval to the car ahead, gap to the leader, lapped status, interval freshness, and interval delta to the 14-feature `v1` baseline.
 
-### 1. Environnement Python avec uv et Java 17
+Key causal rules:
 
-Installer [uv](https://docs.astral.sh/uv/getting-started/installation/) et un
-JDK 17 (Python 3.11 est sélectionné via `.python-version`) :
+- Stint data is joined only when `lap_start <= lap_number`.
+- Interval data is forward-filled only when `interval_us <= end_us`.
+- `lap_end` is never used as a feature.
+- No nominal race distance or invented tyre compound is added.
+
+## Technical architecture
+
+The Python logic and quality controls remain in role-specific notebooks:
+
+| Notebook | Responsibility |
+|---|---|
+| [Data Engineer](notebooks/01_data_engineer.ipynb) | OpenF1 collection, provenance, race-control parsing, PySpark preparation, unit tests, and causal checks |
+| [Data Analyst](notebooks/02_data_analyst.ipynb) | Coverage, censoring, descriptive distributions, diagnostics, and surveillance outputs |
+| [Data Scientist](notebooks/03_data_scientist.ipynb) | Model comparison, frozen-historical training, Platt calibration, Top-3 replay, and alert budgets |
+
+Python code, comments, docstrings, and script messages are written in English. Project documentation and presentation materials are in French.
+
+## Verified 2026 results
+
+The project uses one clearly defined split:
+
+- **Training:** 42,755 observable sources from 2023–2024
+- **Selection and Platt calibration:** 25,264 observable sources from 2025
+- **Exploratory evaluation:** 24,709 sources from 2026, with 1,620 positives
+
+CatBoost was selected on 2025 and kept frozen; it was not retrained for the 2026 evaluation.
+
+| Metric on 2026 | `v1` | `v2` | Result |
+|---|---:|---:|---|
+| Average precision | 0.163057 | **0.180059** | +0.017002 |
+| F1-threshold precision | 17.42% | **18.50%** | 446 fewer false alerts |
+| Platt-calibrated Brier score | 0.058657 | **0.058232** | Lower is better |
+| Conditional Top-3 hit rate | 62.98% | **66.37%** | +3.39 points |
+
+The conditional Top-3 score is averaged over exactly uniform choices among tied candidates at the Top-3 boundary. It is distinct from an illustrative deterministic replay and from event recall.
+
+The same enriched model also found 121 of 840 observable pit-stop events with a 30%-precision threshold, but the 50%-precision threshold proved infeasible on 2025 data. Under a hard 15-alert-per-race replay, `v2` detected 37 of 840 events and achieved 15.55% precision on observable alerts. Binary automatic alerting is therefore not presented as deployment-ready.
+
+See [docs/model.md](docs/model.md) for the full methodology and metric definitions.
+
+## Repository structure
+
+```text
+PaceLab/
+├── notebooks/
+│   ├── 01_data_engineer.ipynb
+│   ├── 02_data_analyst.ipynb
+│   └── 03_data_scientist.ipynb
+├── docs/
+│   ├── coverage.md
+│   └── model.md
+├── report/
+│   ├── report_en.pdf
+│   ├── rapport_fr.pdf
+│   ├── presentation.pdf
+│   └── presentation_demarche.pdf
+├── pyproject.toml
+├── uv.lock
+├── README.md
+└── ROADMAP.md
+```
+
+Collected data, generated Parquet datasets, and model files remain local and ignored by Git.
+
+## Setup
+
+### Prerequisites
+
+- macOS or Linux
+- Python 3.11
+- Java 17
+- [`uv`](https://docs.astral.sh/uv/getting-started/)
+
+### Environment
+
+Run all commands from the repository root:
 
 ```bash
 uv sync --locked --inexact
@@ -108,20 +140,21 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17
 export PYSPARK_PYTHON="$PWD/.venv/bin/python"
 ```
 
-L'ingestion utilise `fcntl` et n'est pas validée nativement sous Windows. Pour
-ouvrir Jupyter Lab avec le noyau du projet :
+Register the project kernel:
 
 ```bash
-uv run --locked python -m ipykernel install --sys-prefix --name pacelab --display-name "Python (PaceLab)"
+uv run --locked python -m ipykernel install \
+  --sys-prefix --name pacelab --display-name "Python (PaceLab)"
 uv run --locked jupyter lab
 ```
 
-### 2. Reproduire les vérifications et l'évaluation
+The ingestion script uses `fcntl`, so it is not natively validated on Windows.
 
-Dans [notebooks/01_data_engineer.ipynb](notebooks/01_data_engineer.ipynb),
-`PACELAB_COLLECT_PIT_RISK=1` et `PACELAB_BUILD_PIT_RISK=1` sont désactivés par
-défaut et refusent d'écraser les sorties existantes. Pour exécuter uniquement
-les 17 tests unitaires et les contrôles causaux Spark sans écraser les données :
+## Reproduce the project
+
+### Run causal and unit checks
+
+No collected data is overwritten:
 
 ```bash
 PACELAB_RUN_SELF_TESTS=1 PACELAB_RUN_PIT_TESTS=1 \
@@ -129,100 +162,48 @@ PACELAB_RUN_SELF_TESTS=1 PACELAB_RUN_PIT_TESTS=1 \
   notebooks/01_data_engineer.ipynb
 ```
 
-Pour réexécuter l'évaluation complète du score de surveillance (calibration
-Platt, Top-3 causal, budget dur et budget moyen) puis actualiser la restitution
-Data Analyst :
+### Run the surveillance evaluation
+
+This recalibrates no past-season classifier and uses the 2025-trained Platt mapping plus 2025-selected thresholds:
 
 ```bash
-PACELAB_ANALYSE_PIT_SCORE=1 uv run --locked jupyter nbconvert \
-  --execute --inplace --to notebook --ExecutePreprocessor.timeout=1200 \
+PACELAB_ANALYSE_PIT_SCORE=1 \
+  uv run --locked jupyter nbconvert --execute --inplace --to notebook \
+  --ExecutePreprocessor.timeout=1200 \
   notebooks/03_data_scientist.ipynb
-PACELAB_ANALYSE_PIT_SCORE=1 uv run --locked jupyter nbconvert \
-  --execute --inplace --to notebook notebooks/02_data_analyst.ipynb
+
+PACELAB_ANALYSE_PIT_SCORE=1 \
+  uv run --locked jupyter nbconvert --execute --inplace --to notebook \
+  notebooks/02_data_analyst.ipynb
 ```
 
-Des drapeaux optionnels dans `03_data_scientist.ipynb` permettent aussi de
-réentraîner le classifieur (`PACELAB_TRAIN_PIT_RISK=1`, sorties sous
-`models/pit_risk/`) ou de rejouer le diagnostic de seuils
-(`PACELAB_DIAGNOSE_PIT_RISK=1`, sorties sous `models/pit_alert_diagnostics/`).
-Les modèles pickle exportés localement ne doivent être chargés que depuis une
-source fiable.
+Optional notebook flags can retrain the classifier or rerun threshold diagnostics:
 
-## Synthèse des résultats vérifiés (`pit_risk_v2` et comparaison `v1 → v2`)
-
-- **Protocole :** apprentissage sur **42 755 sources (2023–2024)**, sélection et
-  calibration Platt sur **25 264 sources (2025)**, évaluation exploratoire sur
-  **24 709 sources (2026)** dont **1 620 positives (6,56 %)** et **840 arrêts
-  distincts observables** (sur 867 bruts). 2026 avait déjà été examinée dans
-  le projet et ne constitue pas un test vierge indépendant.
-- **Classement et apport `v1 → v2` (`stints` + `intervals`) :** sur tout 2026,
-  l'ajout des gommes causales et des écarts porte l'average precision de
-  CatBoost de **0,163057** (`v1`, 14 variables) à **0,180059** (`v2`, 22
-  variables), contre **0,096739** pour la baseline âge lissée. Au seuil F1
-  (`0,186317`), les fausses alertes tombent de **2 684 à 2 238** et la
-  précision passe de **17,42 % à 18,50 %**. Sur les 11 dernières courses 2026
-  (12 475 sources), le modèle historique passe de **0,1584 à 0,1890** contre
-  **0,1119** pour un modèle entraîné sur le début de 2026 seul (+0,0771, IC 95 %
-  `[0,0416 ; 0,1070]`), toujours avec un biais de circuit assumé (10/11
-  circuits déjà vus contre 0/11).
-- **Calibration Platt et Top-3 causal :** Platt apprise sur 2025 améliore le
-  Brier 2026 à **0,058232** (`0,058657` en `v1`) contre **0,060426** pour la
-  baseline âge (gain `+0,002194`, IC 95 % `[0,000407 ; 0,003676]`), mais l'ECE
-  de la baseline âge (`0,000476`) reste meilleur (`0,010506` Platt). En Top-3
-  causal (*event time*, sources $\le 180$ s, ex-æquo moyennés exactement),
-  CatBoost `v2` progresse de **62,98 % à 66,37 %** de Hit-Rate sur les **556
-  checkpoints** (sur 1 331) ayant un positif observable encore futur (0 ex-æquo
-  frontière), contre **54,77 %** pour la baseline âge (**+11,60 pts**, IC 95 %
-  `[6,06 ; 17,84]`) et **47,36 %** pour `circuit × âge` ; le rappel du replay
-  déterministe vaut **338/840 (40,24 %)** avec 96 sélections inconnues.
-- **Échec persistant des alertes automatiques :** l'enrichissement améliore
-  l'objectif 30 % de précision (2026 passe de `28,08 % / 75 arrêts` à
-  **`31,28 % / 121 arrêts`**, soit `14,40 %`), mais l'objectif 50 % reste
-  irréalisable sur 2025 (max 37,29 % avec $\ge 100$ alertes). Sous budget dur de
-  15 alertes/course (seuil `0,252926`), Melbourne n'épuise plus son budget dès
-  les tours 1–3 (`7` alertes sur les tours 10–33) et la précision monte de
-  `9,39 %` à **`15,55 %`**, mais le rappel reste à **`37/840 (4,40 %)`**. En
-  budget moyen ($\le 15$/course sur 2025 sans plafond, seuil `0,195590` /
-  `0,158726` Platt ; âge seul infaisable à min `22,25`/course), CatBoost `v2`
-  obtient **`55/840 (6,55 %)`** sans plafond (`17,95` alertes/course, `16/22 >
-  15`, précision `13,92 %`) et **`47/840 (5,60 %)`** avec plafond 15/course
-  (précision `15,16 %`). Même avec les gommes et les écarts devant, aucune
-  alerte automatique binaire exploitable n'est démontrée.
-
-Voir [docs/model.md](docs/model.md) pour le détail complet des métriques et
-diagnostics d'erreurs.
-
-## Présentation (soutenance 15 minutes, 3 × 5 min)
-
-La présentation de soutenance (14 slides principales + 2 annexes) est
-disponible en [PDF](report/presentation.pdf) ; sa source Beamer est
-[report/presentation.tex](report/presentation.tex). Les supports de préparation
-orale sont les [notes orales chronométrées](report/notes_orales.md) et la
-[fiche Q&A de soutenance](report/qa_soutenance.md). Pour compiler le PDF :
-
-```bash
-cd report
-tectonic presentation.tex
+```text
+PACELAB_TRAIN_PIT_RISK=1
+PACELAB_DIAGNOSE_PIT_RISK=1
 ```
 
-Une version alternative plus accessible, centrée sur la démarche plutôt que sur
-les métriques, est disponible en [PDF](report/presentation_demarche.pdf), avec
-sa [source](report/presentation_demarche.tex) et ses
-[notes orales](report/notes_demarche.md). Elle conserve les trois interventions
-de cinq minutes ; la présentation détaillée reste disponible pour approfondir.
-Pour la recompiler depuis `report/` : `tectonic presentation_demarche.tex`.
+## Scope and limitations
 
-Le rapport scientifique bilingue est disponible en
-[français (PDF)](report/rapport_fr.pdf) et en
-[anglais (PDF)](report/report_en.pdf). Les sources LaTeX sont
-[rapport_fr.tex](report/rapport_fr.tex) et
-[report_en.tex](report/report_en.tex), avec une charte commune dans
-[rapport_style.tex](report/rapport_style.tex), avec une mise en page
-typographique monochrome et trois graphiques comparant l'average precision,
-le hit-rate conditionnel Top-3 et les performances sous budget d'alertes.
-Depuis le dossier `report/`, compiler les deux langues avec :
+- OpenF1 does not provide tyre wear or internal tyre temperature.
+- `stints` lacks publication timestamps, and real endpoint publication latency is not independently verified.
+- No physical tyre-degradation model or complete pit-out traffic simulation is included.
+- 2026 was reviewed during project development and is not a pristine holdout.
+- The 50% precision objective was not feasible under the 2025 threshold search.
+- Public race-control labels are diagnostics, not a guarantee of every safety-car or red-flag event.
+- A frozen model trained on public 2023–2024 data is not evidence of live or future-season performance.
+- A pickle file must be loaded only from a trusted local source.
 
-```bash
-tectonic rapport_fr.tex
-tectonic report_en.tex
-```
+## Roadmap
+
+The remaining work is tracked in [ROADMAP](ROADMAP.md). It includes:
+
+- A sourced nominal-lap table for normalized strategy baselines.
+- Independent publication-time validation.
+- A reserved set of unseen races.
+- A Streamlit interface only if it adds clear value after the academic presentation.
+
+## License
+
+This repository currently does not include a license file. Add a license before using or distributing the project outside personal evaluation.
